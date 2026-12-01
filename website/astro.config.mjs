@@ -14,6 +14,7 @@ export default defineConfig({
         'Move your site off the orange cloud onto your own EU servers, without changing how it behaves. A deterministic, 0% false-positive migration engine.',
       logo: { src: './src/assets/logo-mark.svg', alt: 'flareover' },
       favicon: '/favicon.svg',
+      head: [{ tag: 'meta', attrs: { name: 'referrer', content: 'strict-origin-when-cross-origin' } }],
       customCss: ['./src/styles/theme.css'],
       // Wraps Starlight's own footer to add the privacy notice link, so it
       // reaches every docs page instead of only the hand-written landing.
