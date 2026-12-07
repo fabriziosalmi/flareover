@@ -1,53 +1,98 @@
-/* flareover docs theme: dark, EU-blue + orange-flare accent, matching the landing. */
+/* flareover docs theme: matches the landing. IBM Plex, graphite neutrals, the
+   orange flare as the single accent. Fonts are self-hosted from public/fonts
+   (served under the /docs base), so the docs make no third-party requests. */
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('/docs/fonts/ibm-plex-sans-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('/docs/fonts/ibm-plex-sans-latin-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('/docs/fonts/ibm-plex-sans-latin-600-normal.woff2') format('woff2');
+  font-weight: 600 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/docs/fonts/ibm-plex-mono-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/docs/fonts/ibm-plex-mono-latin-500-normal.woff2') format('woff2');
+  font-weight: 500 700;
+  font-display: swap;
+}
 
 :root {
-  /* orange-flare accent (the brand signature) */
+  --sl-font: 'IBM Plex Sans';
+  --sl-font-mono: 'IBM Plex Mono';
+}
+
+/* dark: graphite surfaces, the same values as the landing */
+:root[data-theme='dark'] {
   --sl-color-accent-low: #3a1e08;
   --sl-color-accent: #ff8a3d;
   --sl-color-accent-high: #ffcba0;
   --sl-color-text-accent: #ff9d5c;
+
+  --sl-color-white: #f5f5f7;
+  --sl-color-gray-1: #ededf0;
+  --sl-color-gray-2: #c4c4cc;
+  --sl-color-gray-3: #9d9da8;
+  --sl-color-gray-4: #5c5c66;
+  --sl-color-gray-5: #2a2a30;
+  --sl-color-gray-6: #18181b;
+  --sl-color-black: #09090b;
+  --sl-color-bg: #09090b;
+  --sl-color-bg-nav: #0e0e11;
+  --sl-color-bg-sidebar: #0e0e11;
+  --sl-color-bg-inline-code: #18181b;
+  --sl-color-hairline: #1f1f23;
+  --sl-color-hairline-shade: #141417;
 }
 
-/* dark theme surfaces tuned to the landing palette */
-:root[data-theme='dark'] {
-  --sl-color-white: #f3f5fa;
-  --sl-color-gray-1: #e6ebf2;
-  --sl-color-gray-2: #c6ccd8;
-  --sl-color-gray-3: #8a94a6;
-  --sl-color-gray-4: #4a5468;
-  --sl-color-gray-5: #262f3f;
-  --sl-color-gray-6: #171d29;
-  --sl-color-black: #0b0e14;
-  --sl-color-bg: #0b0e14;
-  --sl-color-bg-nav: #0d111a;
-  --sl-color-bg-sidebar: #0d111a;
-  --sl-color-bg-inline-code: #171d29;
-  --sl-color-hairline: #1e2636;
-  --sl-color-hairline-shade: #161c28;
-}
-
-/* light theme keeps EU-blue as the structural anchor */
+/* light: the same orange, darkened so link text clears WCAG AA on white */
 :root[data-theme='light'] {
-  --sl-color-accent-low: #dbe6ff;
-  --sl-color-accent: #123c9c;
-  --sl-color-accent-high: #0b285f;
-  --sl-color-text-accent: #123c9c;
+  --sl-color-accent-low: #fde3cf;
+  --sl-color-accent: #c2530a;
+  --sl-color-accent-high: #7a3305;
+  --sl-color-text-accent: #b84a06;
+
+  --sl-color-white: #111114;
+  --sl-color-gray-1: #1f1f24;
+  --sl-color-gray-2: #3a3a42;
+  --sl-color-gray-3: #5b5b66;
+  --sl-color-gray-4: #8b8b96;
+  --sl-color-gray-5: #c8c8d0;
+  --sl-color-gray-6: #ececef;
+  --sl-color-gray-7: #f4f4f6;
+  --sl-color-black: #ffffff;
 }
 
-/* a soft flare glow behind the header, like the landing hero */
-:root[data-theme='dark'] body {
-  background:
-    radial-gradient(1200px 500px at 75% -10%, rgba(255, 138, 61, 0.08), transparent),
-    var(--sl-color-bg);
-}
-
-/* brand wordmark next to the logo */
+/* brand wordmark and header icons stay neutral, as on the landing: the
+   orange is kept for links and the current page */
 .site-title {
-  font-weight: 700;
+  color: var(--sl-color-white);
+  font-weight: 600;
   letter-spacing: -0.01em;
 }
+.social-icons a {
+  color: var(--sl-color-gray-3);
+}
+.social-icons a:hover {
+  color: var(--sl-color-white);
+}
 
-/* honest-verdict callout tints, reused from the coverage docs */
 .sl-markdown-content strong {
   color: var(--sl-color-white);
 }
