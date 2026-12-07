@@ -119,11 +119,15 @@ services:
     cap_add: [NET_BIND_SERVICE]
 
   certmate:
-    image: ${CERTMATE_IMAGE:-ghcr.io/fabriziosalmi/certmate:latest}
+    # Pinned by digest: a tag can move, a digest cannot. deploy-smoke.yml proves
+    # this exact image starts under the restrictions below and enforces its token.
+    image: ${CERTMATE_IMAGE:-ghcr.io/fabriziosalmi/certmate:v2.61.1@sha256:8d47d0cde4f739a74af652096fc2578c4f3bb4fa6576b2ae65f0ad6c0078e280}
     restart: unless-stopped
     environment:
+      # CertMate reads API_BEARER_TOKEN. Under any other name it never sees the
+      # token and serves its API, settings included, without authentication.
       # Must be 32–512 chars; a shorter token is rejected.
-      CERTMATE_BEARER_TOKEN: ${CERTMATE_TOKEN:?set CERTMATE_TOKEN in .env}
+      API_BEARER_TOKEN: ${CERTMATE_TOKEN:?set CERTMATE_TOKEN in .env}
     volumes:
       - certs:/etc/caddy/certs # issues into the shared cert volume Caddy reads
       - certmate-data:/data

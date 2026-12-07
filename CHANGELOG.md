@@ -12,6 +12,13 @@ existing flag without a deprecation first.
 ### Security
 
 - Built with Go 1.26.11, which fixes GO-2026-6859 in `net/http`.
+- **`deploy/`: CertMate now enforces its API token.** The compose passed the
+  token as `CERTMATE_BEARER_TOKEN`, a name CertMate never reads, so its API,
+  settings included, answered without authentication on `127.0.0.1:8000` and
+  on the internal network. It now passes `API_BEARER_TOKEN`, and the image is
+  pinned by digest. If you run the `deploy/` stack, pull this change and
+  recreate the container: `docker compose up -d certmate`. Your `.env` does not
+  change.
 
 ## v0.5.1 — 2026-10-31
 
