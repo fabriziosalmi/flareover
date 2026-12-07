@@ -9,6 +9,10 @@ existing flag without a deprecation first.
 
 ## Unreleased
 
+### Security
+
+- Built with Go 1.26.11, which fixes GO-2026-6859 in `net/http`.
+
 ## v0.5.1 — 2026-10-31
 
 ### Security
