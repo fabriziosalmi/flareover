@@ -204,6 +204,37 @@ jobs:
           [ "$got" = "smoke" ] || { echo "::error::S3 round trip returned '$got'"; exit 1; }
           echo "Garage: health 200, S3 round trip ok"
 
+      # CertMate was the half of the stack nothing proved: the compose passed its
+      # token as CERTMATE_BEARER_TOKEN, a name CertMate never reads, so its API
+      # answered every request, settings included, without a token. These are
+      # the assertions that would have caught it.
+      - name: CertMate starts under the compose's restrictions and enforces its token
+        working-directory: deploy
+        run: |
+          set -a; . ./.env; set +a
+          echo "::add-mask::$CERTMATE_TOKEN"
+          docker compose up -d certmate
+          for i in $(seq 1 45); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/health || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          [ "$code" = "200" ] || { echo "::error::CertMate /health returned $code"; exit 1; }
+          # Issuance against PowerDNS needs the RFC 2136 plugin on certbot's PATH.
+          plugins="$(docker compose exec -T certmate certbot plugins --text \
+            --config-dir /tmp/cb --work-dir /tmp/cb --logs-dir /tmp/cb 2>/dev/null)"
+          echo "$plugins" | grep -q '^\* dns-rfc2136$' \
+            || { echo "::error::certbot in the CertMate image has no dns-rfc2136 plugin"; exit 1; }
+          for ep in /api/settings /api/certificates; do
+            none=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000$ep)
+            wrong=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer not-$CERTMATE_TOKEN" http://127.0.0.1:8000$ep)
+            right=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CERTMATE_TOKEN" http://127.0.0.1:8000$ep)
+            echo "$ep: no token $none, wrong token $wrong, right token $right"
+            [ "$none" = "401" ] && [ "$wrong" = "401" ] && [ "$right" = "200" ] \
+              || { echo "::error::CertMate $ep does not enforce the token from .env"; exit 1; }
+          done
+          echo "CertMate: health 200, dns-rfc2136 present, API refuses requests without the token"
+
       - name: Logs on failure
         if: failure()
         working-directory: deploy

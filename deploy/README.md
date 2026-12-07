@@ -197,11 +197,17 @@ The rest still wants a lab run — the same Tier-A bar the rest of flareover mee
 - **The capability tightening.** Every service runs with `no-new-privileges` and
   `cap_drop: ALL`, with capabilities added back only where the image's entrypoint
   needs them (binding 53/80/443, and the privilege drop PowerDNS does itself).
-  The smoke test covers PowerDNS and Garage; if you swap `CERTMATE_IMAGE` or
-  `SPM_IMAGE` for an image with a different entrypoint, confirm it still starts.
-- **CertMate image + certbot plugins.** Point `CERTMATE_IMAGE` at your published
-  image; it must carry `certbot` and the matching DNS plugin
-  (`certbot-dns-rfc2136` for PowerDNS) on `PATH`, or issuance fails.
+  The smoke test covers PowerDNS, Garage and CertMate; if you swap `SPM_IMAGE`
+  for an image with a different entrypoint, confirm it still starts.
+- **CertMate is now proven too, and pinned.** The compose pins CertMate by
+  digest, and `deploy-smoke.yml` proves that image starts under these
+  restrictions, carries `certbot-dns-rfc2136` (what issuance against PowerDNS
+  needs) and refuses its API without the token. That last check exists because
+  the compose used to pass the token as `CERTMATE_BEARER_TOKEN`, a name CertMate
+  never reads: its API, settings included, answered without authentication.
+  CertMate reads `API_BEARER_TOKEN`. If you set `CERTMATE_IMAGE` to another
+  image, re-run those checks against it. Issuing a real certificate still needs
+  a lab run with a public zone.
 - **secure-proxy-manager image.** Set `SPM_IMAGE`, or comment the `spm` service out.
 - **Wildcards need DNS-01.** Pre-cutover the zone still answers at the source, so
   issue against it first: `provision --certmate-dns cloudflare`; switch to
