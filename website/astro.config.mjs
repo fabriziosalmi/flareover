@@ -28,6 +28,15 @@ export default defineConfig({
         baseUrl: 'https://github.com/fabriziosalmi/flareover/edit/main/website/',
       },
       sidebar,
+      // Shell blocks render as plain code, not as a mock terminal window with
+      // title-bar dots: the same choice the landing makes. The copy button stays.
+      expressiveCode: {
+        defaultProps: {
+          overridesByLang: {
+            'bash,sh,shell,zsh,console': { frame: 'none' },
+          },
+        },
+      },
     }),
   ],
 });
