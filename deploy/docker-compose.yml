@@ -159,25 +159,15 @@ services:
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
 
-  # Egress shield: the outbound default-deny proxy that `prepare --egress-deny`
-  # targets. Optional: comment this service out if you don't run one.
-  spm:
-    image: ${SPM_IMAGE:-ghcr.io/fabriziosalmi/secure-proxy-manager:latest}
-    restart: unless-stopped
-    volumes:
-      - spm-data:/data
-    ports:
-      - "127.0.0.1:3128:3128"
-    networks: [internal]
-    security_opt: [no-new-privileges:true]
-    cap_drop: [ALL]
-    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE]
+  # No egress shield here: secure-proxy-manager is a multi-service stack of its
+  # own (proxy, WAF, DNS, backend, UI) and runs from its repository. See the
+  # README, "Egress shield".
 
 networks:
   edge: {} # public-facing tier (Caddy 80/443, and PowerDNS 53: authoritative DNS must be public)
   # Inter-container tier. The subnet is declared rather than left to Docker so
   # PDNS_webserver_allow_from above can name it: the admin/API ports (8081,
-  # 8000, 3900/3902/3903, 3128) publish only to 127.0.0.1, and the DNS control plane
+  # 8000, 3900/3902/3903) publish only to 127.0.0.1, and the DNS control plane
   # additionally refuses anything outside this network.
   internal:
     ipam:
@@ -193,7 +183,7 @@ networks:
 #                 them: possibly the only remaining copy once the source bucket
 #                 is decommissioned. Back up both, together.
 # These are disposable: re-running `flareover prepare` and a restart rebuild them.
-#   caddy-data, caddy-config, spm-data
+#   caddy-data, caddy-config
 # See deploy/README.md § Back it up for the commands.
 volumes:
   pdns-data: {}
@@ -203,4 +193,3 @@ volumes:
   certmate-data: {}
   garage-meta: {}
   garage-data: {}
-  spm-data: {}

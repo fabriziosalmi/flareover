@@ -16,12 +16,14 @@ It is the containerized twin of [Hardened Proxmox landing zone](https://www.flar
 | **Caddy** | reverse proxy · caddy-waf · souin · HTTP/3 (custom build) | `80`, `443` |
 | **CertMate** | DNS-01 wildcard certificates | `8000` (API) |
 | **Garage** | S3-compatible object storage (replaces MinIO, archived upstream) | `3900` (S3 API), `3902` (web endpoint), `3903` (admin) |
-| **secure-proxy-manager** | outbound egress shield (optional) | `3128` |
 
 Caddy (`80`/`443`) and PowerDNS (`53`, authoritative: it must be publicly
 reachable to serve the zone) are internet-facing; every admin/API surface
-(PowerDNS `8081`, CertMate `8000`, Garage `3900`/`3902`/`3903`, SPM `3128`) is bound to
+(PowerDNS `8081`, CertMate `8000`, Garage `3900`/`3902`/`3903`) is bound to
 `127.0.0.1`.
+
+The optional egress shield, secure-proxy-manager, is not part of this compose:
+see [Egress shield](#egress-shield-secure-proxy-manager).
 
 ## Use it
 
@@ -131,7 +133,7 @@ in this table hold state that cannot be regenerated from anything else you have:
 | `certmate-data` + `certs` | issued certificates and issuance state | re-issuance, and rate limits at the CA |
 | `garage-meta` + `garage-data` | the migrated objects and the index that finds them (back up both, together) | possibly the only remaining copy, once the source bucket is gone |
 
-`caddy-data`, `caddy-config` and `spm-data` are disposable: re-running
+`caddy-data` and `caddy-config` are disposable: re-running
 `flareover prepare` plus a restart rebuilds them.
 
 Snapshot the five that matter, with the stack stopped (sqlite and Garage both
@@ -172,6 +174,30 @@ put the previous version back and do the same — which only works because the
 previous version is written down. Take the backup above first: a major version
 of PowerDNS or Garage may migrate its on-disk format, and that is not reversible.
 
+## Egress shield (secure-proxy-manager)
+
+`prepare --egress-deny` writes `out/spm/setup-egress.sh`, which configures
+[secure-proxy-manager](https://github.com/fabriziosalmi/secure-proxy-manager)
+(default-deny outbound, an allowlist, threat feeds) through its API. This
+compose does not run it: secure-proxy-manager is a stack of its own (proxy, WAF,
+DNS, backend and UI as separate services), published as separate images, and
+its proxy does not start without the rest. The compose used to declare a single
+`ghcr.io/fabriziosalmi/secure-proxy-manager` image, which does not exist.
+
+1. Run it from its repository, following its README (`docker compose up -d`).
+   Its web service publishes `80`, `443` and `8443` by default; on this host
+   Caddy already holds `80`/`443`, so run it on another host or change those
+   published ports.
+2. Create an API token in its UI (Settings, Admin and backup, API tokens).
+3. Apply the policy flareover generated. The script calls the API with `curl`
+   and verifies TLS, so `SPM_URL` must present a certificate this host trusts:
+
+   ```sh
+   SPM_URL=https://<spm-host>:8443 SPM_TOKEN=<token> ./out/spm/setup-egress.sh
+   ```
+
+4. Point the edge's outbound traffic at its proxy, `<spm-host>:3128`.
+
 ## Confirm before you trust it (the live-proof)
 
 **The PowerDNS half is now proven, not assumed.** Bringing this stack up
@@ -197,8 +223,8 @@ The rest still wants a lab run — the same Tier-A bar the rest of flareover mee
 - **The capability tightening.** Every service runs with `no-new-privileges` and
   `cap_drop: ALL`, with capabilities added back only where the image's entrypoint
   needs them (binding 53/80/443, and the privilege drop PowerDNS does itself).
-  The smoke test covers PowerDNS, Garage and CertMate; if you swap `SPM_IMAGE`
-  for an image with a different entrypoint, confirm it still starts.
+  The smoke test covers PowerDNS, Garage and CertMate; if you swap one of their
+  images for one with a different entrypoint, confirm it still starts.
 - **CertMate is now proven too, and pinned.** The compose pins CertMate by
   digest, and `deploy-smoke.yml` proves that image starts under these
   restrictions, carries `certbot-dns-rfc2136` (what issuance against PowerDNS
@@ -208,7 +234,6 @@ The rest still wants a lab run — the same Tier-A bar the rest of flareover mee
   CertMate reads `API_BEARER_TOKEN`. If you set `CERTMATE_IMAGE` to another
   image, re-run those checks against it. Issuing a real certificate still needs
   a lab run with a public zone.
-- **secure-proxy-manager image.** Set `SPM_IMAGE`, or comment the `spm` service out.
 - **Wildcards need DNS-01.** Pre-cutover the zone still answers at the source, so
   issue against it first: `provision --certmate-dns cloudflare`; switch to
   `powerdns` after the nameservers have moved.

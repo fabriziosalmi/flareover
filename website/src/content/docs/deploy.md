@@ -13,7 +13,6 @@ The [`deploy/`](https://github.com/fabriziosalmi/flareover/tree/main/deploy) dir
 - **Caddy**: reverse proxy / TLS / HTTP/3, built with **caddy-waf** + **souin**
 - **CertMate**: certificates via DNS-01 (wildcard; Let's Encrypt or Actalis)
 - **Garage**: S3-compatible object storage (replaces MinIO, which is archived upstream)
-- **secure-proxy-manager**: the optional egress shield
 
 ```bash
 cd deploy
@@ -58,10 +57,12 @@ endpoint as `<bucket>.<web root domain>`; the shipped web root domain is
 `.web.garage.localhost`, so change it to your own domain and route that domain
 to port `3902` from Caddy. See [Object Storage](/docs/object-storage/).
 
+The optional egress shield, [secure-proxy-manager](https://github.com/fabriziosalmi/secure-proxy-manager), is a stack of its own and is not part of this compose. `prepare --egress-deny` writes `spm/setup-egress.sh`, which configures it through its API; how to run it alongside this stack is in [`deploy/README.md`](https://github.com/fabriziosalmi/flareover/blob/main/deploy/README.md#egress-shield-secure-proxy-manager).
+
 ### Exposure
 
 - **Caddy** (`80`/`443`) and **PowerDNS** (`53`, authoritative: it must be publicly reachable to serve the zone) are internet-facing.
-- Every **admin/API** surface (PowerDNS `8081`, CertMate `8000`, Garage `3900` S3 API / `3902` web endpoint / `3903` admin, secure-proxy-manager `3128`) binds to `127.0.0.1`.
+- Every **admin/API** surface (PowerDNS `8081`, CertMate `8000`, Garage `3900` S3 API / `3902` web endpoint / `3903` admin) binds to `127.0.0.1`.
 - The PowerDNS control API additionally refuses any source outside the compose
   network: the restriction is in the setting, not only in the port binding, so
   exposing `8081` later does not silently remove it.
@@ -80,7 +81,7 @@ The eight volumes are not equal. The five in this table hold state that cannot b
 | `certmate-data` + `certs` | issued certificates and issuance state | re-issuance, and rate limits at the CA |
 | `garage-meta` + `garage-data` | the migrated objects and the index that finds them (back up both, together) | possibly the only remaining copy, once the source bucket is gone |
 
-`caddy-data`, `caddy-config` and `spm-data` are disposable — re-running
+`caddy-data` and `caddy-config` are disposable — re-running
 `prepare` plus a restart rebuilds them. The commands, and what a *good* restore
 looks like (the zone back **and its original DNSSEC key**), are in
 [`deploy/README.md`](https://github.com/fabriziosalmi/flareover/blob/main/deploy/README.md).
