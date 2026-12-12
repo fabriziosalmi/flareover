@@ -11,7 +11,8 @@ existing flag without a deprecation first.
 
 ### Security
 
-- Built with Go 1.26.11, which fixes GO-2026-6859 in `net/http`.
+- Built with Go 1.26.12, which fixes GO-2026-7049, GO-2026-7051 and
+  GO-2026-7052 in `net/http`; 1.26.11 had fixed GO-2026-6859.
 - **`deploy/`: CertMate now enforces its API token.** The compose passed the
   token as `CERTMATE_BEARER_TOKEN`, a name CertMate never reads, so its API,
   settings included, answered without authentication on `127.0.0.1:8000` and
