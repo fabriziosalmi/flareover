@@ -26,6 +26,12 @@ jobs:
         with:
           fetch-depth: 0 # full history + tags for the changelog
 
+      # The tagged tree is what people cite. A pre-release has no section in
+      # CHANGELOG.md, so its tag is not compared.
+      - name: CITATION.cff names this tag
+        if: ${{ !contains(github.ref_name, '-') }}
+        run: python3 scripts/sync_citation.py --check "$GITHUB_REF_NAME"
+
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

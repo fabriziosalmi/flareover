@@ -74,6 +74,11 @@ If a change alters any of those, add a `### Breaking` entry to `CHANGELOG.md`
 under Unreleased saying what to do about it. The generated release notes list
 commits; that file is where somebody upgrading looks.
 
+A release commit heads that section `## vX.Y.Z — YYYY-MM-DD` and then runs
+`python3 scripts/sync_citation.py`, which moves `CITATION.cff` to that version and
+day. CI checks it, and the release workflow refuses a tag that `CITATION.cff` does
+not name.
+
 ## Documentation
 
 The canonical docs are `website/src/content/docs/`. Three things are generated
