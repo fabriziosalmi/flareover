@@ -11,7 +11,7 @@ The [`deploy/`](https://github.com/fabriziosalmi/flareover/tree/main/deploy) dir
 
 - **PowerDNS**: authoritative DNS (+ DNSSEC)
 - **Caddy**: reverse proxy / TLS / HTTP/3, built with **caddy-waf** + **souin**
-- **CertMate**: certificates via DNS-01 (wildcard; Let's Encrypt or Actalis)
+- **CertMate**: certificates via DNS-01 (Let's Encrypt, wildcard included; or Actalis, one certificate per host)
 - **Garage**: S3-compatible object storage (replaces MinIO, which is archived upstream)
 
 ```bash

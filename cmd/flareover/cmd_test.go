@@ -708,3 +708,54 @@ func TestDoctorRefusesAnUnknownCA(t *testing.T) {
 		t.Errorf("doctor --ca zerossl: exit %d, want %d", rc, exitUsage)
 	}
 }
+
+// prepare and provision refuse --ca actalis for a zone that needs a wildcard,
+// before provision touches DNS (the PowerDNS URL here is unreachable: reaching
+// it would be exit 1, not 2).
+func TestActalisWithAWildcardSiteIsRefused(t *testing.T) {
+	silence(t)
+	t.Setenv("PDNS_API_KEY", "test")
+	snap, dec := fixture(t, "conformance.snapshot.json"), fixture(t, "conformance.decisions.json")
+	if rc := cmdPrepare([]string{snap, "--decisions", dec, "--ca", "actalis", "--out", t.TempDir()}); rc != exitUsage {
+		t.Errorf("prepare --ca actalis: exit %d, want %d", rc, exitUsage)
+	}
+	if rc := cmdProvision([]string{"--snapshot", snap, "--decisions", dec, "--ca", "Actalis", "--pdns-url", "http://127.0.0.1:1"}); rc != exitUsage {
+		t.Errorf("provision --ca Actalis: exit %d, want %d", rc, exitUsage)
+	}
+}
+
+// provision sends CertMate the lower-case CA id it accepts ("Actalis" is a
+// 400 there, measured on v2.61.1), and with Actalis one certificate per host.
+func TestProvisionAsksCertMateForWhatActalisIssues(t *testing.T) {
+	silence(t)
+	var cas, domains []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/api/certificates/create" {
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			cas = append(cas, body["ca_provider"].(string))
+			domains = append(domains, body["domain"].(string))
+			if sans, _ := body["san_domains"].([]any); len(sans) > 0 {
+				t.Errorf("%s requested with SANs %v", body["domain"], sans)
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	t.Setenv("CERTMATE_TOKEN", strings.Repeat("t", 40))
+	if rc := cmdProvision([]string{"--snapshot", fixture(t, "example.snapshot.json"), "--decisions", fixture(t, "example.decisions.json"),
+		"--edge-ip", "5.9.1.1", "--certmate-url", srv.URL, "--ca", "Actalis"}); rc != 0 {
+		t.Fatalf("provision exit %d", rc)
+	}
+	if strings.Join(domains, ",") != "example.com,www.example.com" {
+		t.Errorf("domains requested = %v, want example.com and www.example.com", domains)
+	}
+	for _, ca := range cas {
+		if ca != "actalis" {
+			t.Errorf("ca_provider = %q, want actalis", ca)
+		}
+	}
+}

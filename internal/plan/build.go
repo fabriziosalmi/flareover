@@ -10,6 +10,8 @@
 package plan
 
 import (
+	"errors"
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -70,12 +72,21 @@ func (o Options) edge() string {
 
 // Build turns a snapshot and its decisions into a deployable plan.
 func Build(s cf.Snapshot, opts Options) (ir.Plan, error) {
+	// CertMate accepts only the lower-case CA ids ("Actalis" is a 400).
+	opts.CA = strings.ToLower(strings.TrimSpace(opts.CA))
 	if opts.CA == "" {
 		opts.CA = "letsencrypt"
 	}
 	p := ir.Plan{Zone: s.Zone.Name}
 	p.DNS = buildDNS(s, opts)
 	p.Sites = buildSites(s, opts)
+	if !caIssuesWildcard(opts.CA) {
+		for _, site := range p.Sites {
+			if strings.HasPrefix(site.Host, "*.") {
+				return ir.Plan{}, fmt.Errorf("%w: %s issues no wildcard, and %s needs one; use --ca letsencrypt", ErrCANoWildcard, opts.CA, site.Host)
+			}
+		}
+	}
 	p.WAF = buildWAF(s, opts)
 	if opts.EgressDeny || len(opts.EgressAllow) > 0 {
 		p.Egress = &ir.EgressPolicy{
@@ -208,12 +219,25 @@ func buildDNS(s cf.Snapshot, opts Options) ir.DNSZone {
 
 // --- Sites -------------------------------------------------------------------
 
+// ErrCANoWildcard is returned by Build when the plan needs a wildcard
+// certificate and the chosen CA cannot issue one.
+var ErrCANoWildcard = errors.New("the CA cannot issue this plan's certificates")
+
+// caIssuesWildcard reports whether the CA issues wildcard certificates over
+// ACME. Actalis does not: "ACME cannot currently be purchased for Wildcard DV
+// SSL Certificates" (guide.actalis.com/faq/SSL/ACME). CertMate declares it
+// (supports_wildcard: false) but does not refuse the request, so the refusal
+// would come from Actalis in the middle of provision.
+func caIssuesWildcard(ca string) bool { return ca != "actalis" }
+
 func buildSites(s cf.Snapshot, opts Options) []ir.Site {
 	scheme, verify := originScheme(s, opts)
 	siteHeaders := buildHeaders(s)
 	siteRewrites := buildRewrites(s)
 	scopedProxies := pathScopedProxies(s, scheme, verify)
-	wildcard := hasWildcardCert(s)
+	// A Cloudflare wildcard edge certificate becomes one CertMate wildcard,
+	// unless the CA issues none: then every host gets its own certificate.
+	wildcard := hasWildcardCert(s) && caIssuesWildcard(opts.CA)
 
 	gated := accessGatedHosts(s)
 

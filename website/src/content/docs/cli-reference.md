@@ -66,7 +66,7 @@ Generate the target-stack artifacts (Caddyfile, caddy-waf rules, PowerDNS zone, 
 |------|--------|
 | `--decisions <file>` | JSON map of ASK question id → answer (`decisions.lock`) |
 | `--edge-ip <ip>` | Public IP of the new Caddy edge (proxied records repoint here) |
-| `--ca <name>` | Default cert CA: `letsencrypt` (default) \| `actalis` (EU CA) |
+| `--ca <name>` | Default cert CA: `letsencrypt` (default) \| `actalis` (EU CA: one certificate per host, no wildcard; a proxied `*.<zone>` host is refused with exit 2) |
 | `--origin-ca <path>` | PEM CA that Caddy trusts to verify the origin when SSL was **Full (strict)** and you answered `origin-verify=verify` with a private replacement origin cert (→ `tls_trusted_ca_certs`). Omit if the replacement origin cert is publicly trusted. |
 | `--stack <id>` | Target stack profile (default: `caddy`) |
 | `--dns <id>` | Authoritative DNS target: see [DNS Targets](/docs/dns-targets/) |
@@ -102,7 +102,7 @@ Stand the target up via APIs (DNS zone + DNSSEC, CertMate DNS-01 certs).
 | `--nameservers a,b` | Delegation NS to record for the registrar step |
 | `--certmate-url <url>` | CertMate API (auth: `CERTMATE_TOKEN` env) |
 | `--certmate-dns <provider>` | DNS provider CertMate solves DNS-01 against (pre-cutover, use the source) |
-| `--ca <name>` | `letsencrypt` \| `actalis` |
+| `--ca <name>` | `letsencrypt` \| `actalis` (no wildcard, as for `prepare`; needs EAB on the CertMate CA account) |
 | `--cert-out <dir>` | Also download each certificate to `<dir>/<name>/fullchain.pem` and `privkey.pem` (0600), the layout the Caddyfile reads, for an edge that does not share CertMate's volume |
 
 ### `present …`

@@ -70,7 +70,7 @@ assess → prepare → present → execute → guard
 | Reverse proxy / CDN / TLS | Caddy (native ACME, HTTP/3) |
 | Edge cache | none generated: caching is MANUAL (the Caddy build carries souin, for a cache you configure by hand) |
 | WAF | caddy-waf (OWASP/rate-limit/IP·ASN·country) |
-| Certificates | CertMate: DNS-01, wildcard, Let's Encrypt or **Actalis** (EU CA) |
+| Certificates | CertMate: DNS-01; Let's Encrypt (wildcard) or **Actalis** (EU CA, one certificate per host, no wildcard) |
 | Object storage (R2/S3 →) | Garage self-hosted (default; `--dest minio` for an existing MinIO, archived upstream), or managed EU S3: **Scaleway** (`storage --dest scaleway`) / **OVHcloud** (`--dest ovh`) / **Contabo** (`--dest contabo`, EU region `eu2`) / **Aruba** (`--dest aruba`, IT, endpoint from your account): buckets + versioning (not on Garage) + lifecycle + CORS via the AWS CLI; rclone data copy |
 | Egress shield (optional) | secure-proxy-manager (default-deny + allowlist, fail-closed) |
 | Sovereign origin link | WireGuard mesh (replaces the Cloudflare Tunnel; origin stays inbound-free) |

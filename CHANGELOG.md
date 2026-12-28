@@ -30,6 +30,26 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### Fixed: --ca actalis asks only for certificates Actalis issues
+
+Actalis issues no wildcard over ACME ("ACME cannot currently be purchased for
+Wildcard DV SSL Certificates", guide.actalis.com/faq/SSL/ACME). CertMate
+declares this (`supports_wildcard: false`) but does not refuse the request.
+flareover still asked for `*.<zone>` plus the apex, and on the conformance
+zone `prepare --ca actalis` exited 10 with a Caddyfile that loads
+`certs/*.conformance.example/`, a certificate Actalis would not issue.
+
+- A zone whose Cloudflare edge certificate is a wildcard now gets one
+  certificate per host with `--ca actalis`, and no extra names (example
+  zone: `example.com` and `www.example.com` instead of `*.example.com`).
+  Let's Encrypt keeps the single wildcard.
+- A zone with a proxied `*.<zone>` host cannot be served without a wildcard:
+  `prepare` and `provision` refuse `--ca actalis` with exit 2 and the reason,
+  before `provision` touches DNS.
+- `--ca Actalis` passed flareover's check, and CertMate rejected it with a 400
+  ("'Actalis' is not one of [...]"), after `provision` had built the DNS
+  zone. The CA id is now lower-cased before use.
+
 ### Fixed: doctor says GO only when provision would get what it needs
 
 Measured against CertMate v2.61.1 and secure-proxy-manager v3.45.4:
