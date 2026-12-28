@@ -81,6 +81,25 @@ type Report struct {
 }
 
 // Counts returns the number of findings per verdict.
+// Partial reports an AUTO finding whose rationale states how the generated
+// config differs from Cloudflare's (the "PARTIAL:" caveat).
+func (f Finding) Partial() bool {
+	return f.Verdict == Auto && strings.HasPrefix(f.Rationale, "PARTIAL:")
+}
+
+// Unanswered lists, sorted, the ASK findings decisions gives no answer: the
+// ones whose default the generated config used. prepare's exit code and
+// MIGRATION.md both read it, so they cannot disagree.
+func (r Report) Unanswered(decisions map[string]string) []Finding {
+	var open []Finding
+	for _, f := range r.Sorted() {
+		if f.Verdict == Ask && (f.Question == nil || strings.TrimSpace(decisions[f.Question.ID]) == "") {
+			open = append(open, f)
+		}
+	}
+	return open
+}
+
 func (r Report) Counts() map[Verdict]int {
 	c := map[Verdict]int{Auto: 0, Ask: 0, Manual: 0}
 	for _, f := range r.Findings {

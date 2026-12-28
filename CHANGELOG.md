@@ -30,6 +30,18 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### Fixed: MIGRATION.md says what prepare's exit code says
+
+Measured on the example fixture with every ASK answered: `prepare` exited
+10 (MANUAL only), while MIGRATION.md said "6 need one decision" and listed
+them as required, with their defaults instead of the answers. It counted
+the 3 PARTIAL findings as "migrated 1:1", and its provision command lacked
+`--nameservers`, without which provision now exits 2. MIGRATION.md now
+counts PARTIAL apart, lists answered ASKs under "Decisions taken" with the
+answer, lists under "Decisions required" only those whose default was used
+(the same rule as the exit code), and prints a provision command with
+`--edge-ip` and `--nameservers`.
+
 ### Fixed: every phase answers --help, and the help lists every flag
 
 `flareover <phase> --help` printed "unknown flag" and exited 2 on every
