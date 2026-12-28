@@ -224,6 +224,12 @@ func classifyTLS(s cf.Snapshot, add func(report.Finding)) {
 	}
 }
 
+// cacheNote says why caching is MANUAL. flareover used to emit a zone-wide
+// souin cache: it stored HTML and, measured in the pinned build, served a page
+// fetched with a session cookie or an Authorization header to anonymous
+// visitors. Until a faithful mapping exists, nothing is cached.
+const cacheNote = "The new edge caches nothing: flareover generates no cache, because a zone-wide cache stores HTML and can serve one user's logged-in page to another. If the origin needs one, add it by hand, scoped to static paths (the Caddy build carries the souin module)."
+
 func classifyGlobalSettings(s cf.Snapshot, add func(report.Finding)) {
 	st := s.Settings
 	if st.AlwaysUseHTTPS.On() {
@@ -251,6 +257,14 @@ func classifyGlobalSettings(s cf.Snapshot, add func(report.Finding)) {
 	default:
 		add(manual("tls", "min-tls-version",
 			fmt.Sprintf("Unrecognized minimum TLS version %q; Caddy keeps its default floor (TLS 1.2).", v)))
+	}
+	if len(s.ProxiedHTTPHosts()) > 0 {
+		level := st.CacheLevel
+		if level == "" {
+			level = "not captured"
+		}
+		add(manual("cache", "edge-cache",
+			fmt.Sprintf("Cloudflare caches proxied traffic at the edge (cache level: %s; by default static file extensions, never HTML). %s", level, cacheNote)))
 	}
 	if st.HTTP3.On() {
 		add(auto("proto", "http3", "caddy", "HTTP/3 → Caddy serves HTTP/3 (enabled by default)."))
@@ -282,13 +296,9 @@ func classifyPageRules(s cf.Snapshot, add func(report.Finding)) {
 		}
 		name := pr.Target
 		// A page rule may carry several actions; classify each once, but collapse
-		// the several cache-related actions into a single cache finding so a rule
-		// with cache_level + edge_cache_ttl doesn't surface as duplicates. Only
-		// edge_cache_ttl actually materializes (plan.cacheForZone reads that key and
-		// nothing else), so a rule whose sole cache action is cache_level or
-		// browser_cache_ttl emits nothing: it must be MANUAL, not PARTIAL, to keep
-		// classify ⟺ generate honest.
-		_, hasEdgeCacheTTL := pr.Actions["edge_cache_ttl"]
+		// the cache-related actions into a single cache finding so a rule with
+		// cache_level + edge_cache_ttl doesn't surface as duplicates. No cache is
+		// generated (see cacheNote), so every cache action is MANUAL.
 		cacheEmitted := false
 		for action := range pr.Actions {
 			switch action {
@@ -299,11 +309,7 @@ func classifyPageRules(s cf.Snapshot, add func(report.Finding)) {
 			case "cache_level", "edge_cache_ttl", "browser_cache_ttl":
 				if !cacheEmitted {
 					cacheEmitted = true
-					if hasEdgeCacheTTL {
-						add(partial("cache", name, "caddy", "Page Rule edge cache TTL → Caddy cache handler (souin); TTL parity is approximate."))
-					} else {
-						add(manual("cache", name, "Page Rule cache_level/browser_cache_ttl has no faithful Caddy cache mapping (only edge_cache_ttl is emitted): set caching by hand."))
-					}
+					add(manual("cache", name, "Page Rule cache settings (cache_level, edge_cache_ttl, browser_cache_ttl) are not reproduced. "+cacheNote))
 				}
 			case "ssl":
 				add(partial("tls", name, "caddy", "Page Rule per-URL SSL override → Caddy per-site TLS; review scope."))
@@ -336,7 +342,7 @@ func classifyRulesets(s cf.Snapshot, add func(report.Finding)) {
 			case "http_request_dynamic_redirect":
 				classifyRedirect(rule, name, add)
 			case "http_request_cache_settings":
-				add(partial("cache", name, "caddy", "Cache rule → Caddy cache handler; behavior is approximate, review before relying on it."))
+				add(manual("cache", name, "Cache rule is not reproduced. "+cacheNote))
 			case "http_config_settings":
 				classifyConfigRule(rule, name, add)
 			case "http_request_origin":

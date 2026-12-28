@@ -77,3 +77,42 @@ func TestMinTLSFloor(t *testing.T) {
 		}
 	}
 }
+
+// TestNoCacheGenerated pins decision D1: every Cloudflare cache signal is
+// MANUAL and the Caddyfile carries no cache directive. A zone-wide souin cache
+// was measured serving a page fetched with a session cookie to anonymous
+// visitors, so caching is only ever configured by hand.
+func TestNoCacheGenerated(t *testing.T) {
+	snap := cf.Snapshot{
+		Zone:       cf.Zone{Name: "example.com"},
+		DNSRecords: []cf.DNSRecord{{Type: "A", Name: "www.example.com", Content: "192.0.2.10", Proxied: true}},
+		Settings:   cf.ZoneSettings{SSL: "full", CacheLevel: "aggressive", BrowserCacheTTL: 7200},
+		PageRules: []cf.PageRule{{Target: "www.example.com/static/*", Status: "active",
+			Actions: map[string]any{"cache_level": "cache_everything", "edge_cache_ttl": float64(3600)}}},
+		Rulesets: []cf.Ruleset{{Phase: "http_request_cache_settings",
+			Rules: []cf.Rule{{Description: "cache api", Expression: `true`, Action: "set_cache_settings", Enabled: true}}}},
+	}
+	for _, f := range Classify(snap).Findings {
+		if f.Kind == "cache" && f.Verdict != report.Manual {
+			t.Errorf("cache finding %s is %v, want MANUAL", f.Name, f.Verdict)
+		}
+	}
+	for _, n := range []string{"edge-cache", "www.example.com/static/*", "cache api"} {
+		if find(Classify(snap), "cache", n) == nil {
+			t.Errorf("no cache finding %q", n)
+		}
+	}
+	p, err := plan.Build(snap, plan.Options{Decisions: map[string]string{"origin:www.example.com": "192.0.2.10:443"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	arts, err := caddy.Generator{}.Generate(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range arts {
+		if strings.HasSuffix(a.Path, "Caddyfile") && strings.Contains(string(a.Content), "cache") {
+			t.Errorf("Caddyfile carries a cache directive:\n%s", a.Content)
+		}
+	}
+}

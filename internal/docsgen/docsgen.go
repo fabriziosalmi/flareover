@@ -97,7 +97,7 @@ func Coverage(snaps ...cf.Snapshot) string {
 	b.WriteString("\n## Deliberately out of scope\n\n")
 	b.WriteString("Two things have **no faithful deterministic mapping** and are excluded on purpose, surfaced honestly, never faked:\n\n")
 	b.WriteString("- **Geographic traffic steering**: routing users to different origins by region (a paid load-balancing feature, distinct from country *blocking*, which **is** supported).\n")
-	b.WriteString("- **Cache-hit-ratio parity**: a self-hosted edge cache behaves differently from a global anycast one.\n\n")
+	b.WriteString("- **Edge caching**: flareover generates no cache. A zone-wide cache stores HTML and can serve one user's logged-in page to another, so every Cloudflare cache setting is MANUAL: add a cache by hand, scoped to static paths.\n\n")
 	b.WriteString("On rate limiting: caddy-waf has one `rate_limit` block per edge, so only per-IP rules that share one threshold and are zone-wide or on an exact path map. Each edge node counts on its own, as each Cloudflare data center does: Cloudflare has no global rate-limiting counter either.\n")
 	return b.String()
 }

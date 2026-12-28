@@ -124,7 +124,8 @@ func TestSymmetryDowngrades(t *testing.T) {
 	check("transform", "automatic-https-rewrites", report.Manual) // was false-AUTO
 	check("tls", "custom-ciphers", report.Manual)                 // was false-ASK
 	check("cache", "example.com/legacy", report.Manual)           // cache_level-only → not emitted
-	check("cache", "example.com/api", report.Auto)                // edge_cache_ttl → emitted (PARTIAL==Auto)
+	check("cache", "example.com/api", report.Manual)              // no cache is generated at all
+	check("cache", "edge-cache", report.Manual)                   // Cloudflare caches proxied traffic; the edge does not
 	check("ip-access", "whitelist country=US", report.Manual)     // no allow-country directive
 	check("ip-access", "whitelist ip=203.0.113.4", report.Auto)   // IP allowlist → AllowIPs
 }

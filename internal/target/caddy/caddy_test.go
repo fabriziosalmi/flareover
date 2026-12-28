@@ -23,7 +23,6 @@ func samplePlan() ir.Plan {
 				{Match: "*", To: "https://www.example.com", Status: 301},
 				{Match: "/old/*", To: "https://example.com/new/$1", Status: 301},
 			},
-			Cache: &ir.CachePolicy{Enabled: true, TTL: 7200},
 		}},
 		WAF: ir.WAFPolicy{
 			ManagedOWASP: true,

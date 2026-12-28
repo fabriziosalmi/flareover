@@ -41,13 +41,12 @@ type DNSRecord struct {
 
 // Site is one virtual host served by the edge proxy.
 type Site struct {
-	Host      string       `json:"host"`
-	Origin    Origin       `json:"origin"`
-	TLS       TLS          `json:"tls"`
-	Headers   []HeaderOp   `json:"headers,omitempty"`
-	Rewrites  []Rewrite    `json:"rewrites,omitempty"`
-	Redirects []Redirect   `json:"redirects,omitempty"`
-	Cache     *CachePolicy `json:"cache,omitempty"`
+	Host      string     `json:"host"`
+	Origin    Origin     `json:"origin"`
+	TLS       TLS        `json:"tls"`
+	Headers   []HeaderOp `json:"headers,omitempty"`
+	Rewrites  []Rewrite  `json:"rewrites,omitempty"`
+	Redirects []Redirect `json:"redirects,omitempty"`
 	// ScopedProxies are path-scoped origin overrides (from path-scoped Origin
 	// Rules): each routes its matched path to a different origin, emitted as a
 	// matcher-guarded reverse_proxy ahead of the site default.
@@ -131,12 +130,6 @@ type Redirect struct {
 	Match  string `json:"match"`
 	To     string `json:"to"`
 	Status int    `json:"status"` // 301, 302, 307, 308
-}
-
-// CachePolicy is a coarse cache intent (full parity requires a cache handler).
-type CachePolicy struct {
-	Enabled bool `json:"enabled"`
-	TTL     int  `json:"ttl,omitempty"`
 }
 
 // WAFPolicy is the ingress security intent for the whole zone.

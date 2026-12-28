@@ -289,7 +289,6 @@ func buildSites(s cf.Snapshot, opts Options) []ir.Site {
 			Headers:   headersForSite(siteHeaders, rec.Name),
 			Rewrites:  rewritesForSite(siteRewrites, rec.Name),
 			Redirects: redirectsForHost(s, rec.Name),
-			Cache:     cacheForZone(s),
 		}
 		// Apply a host-scoped Origin Rule (host_header / origin / sni), if the
 		// classifier judged it faithfully mappable: same predicate, so what is
@@ -608,38 +607,6 @@ func redirectsForHost(s cf.Snapshot, host string) []ir.Redirect {
 	}
 	sort.SliceStable(reds, func(i, j int) bool { return reds[i].Match < reds[j].Match })
 	return reds
-}
-
-func cacheForZone(s cf.Snapshot) *ir.CachePolicy {
-	// Any cache signal (aggressive cache level, a cache Page Rule, or a cache
-	// ruleset) enables an approximate cache. Parity is not exact: the generator
-	// annotates this.
-	if s.Settings.CacheLevel == "aggressive" {
-		return &ir.CachePolicy{Enabled: true, TTL: s.Settings.BrowserCacheTTL}
-	}
-	for _, pr := range s.PageRules {
-		if pr.Status != "active" {
-			continue
-		}
-		if ttl, ok := pr.Actions["edge_cache_ttl"]; ok {
-			if f, ok := ttl.(float64); ok {
-				return &ir.CachePolicy{Enabled: true, TTL: int(f)}
-			}
-			return &ir.CachePolicy{Enabled: true}
-		}
-	}
-	// Modern Cache Rules (rules engine) also enable caching.
-	for _, rs := range s.Rulesets {
-		if rs.Phase != "http_request_cache_settings" {
-			continue
-		}
-		for _, rule := range rs.Rules {
-			if rule.Enabled {
-				return &ir.CachePolicy{Enabled: true}
-			}
-		}
-	}
-	return nil
 }
 
 // --- WAF ---------------------------------------------------------------------

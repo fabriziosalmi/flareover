@@ -20,6 +20,15 @@ existing flag without a deprecation first.
   pinned by digest. If you run the `deploy/` stack, pull this change and
   recreate the container: `docker compose up -d certmate`. Your `.env` does not
   change.
+- **The generated Caddyfile no longer caches.** Any cache signal (cache level
+  aggressive, a cache Page Rule, a Cache Rule) turned on one souin cache for
+  the whole zone. It stored HTML, and in the pinned build it served a page
+  fetched with a session cookie or an `Authorization` header to anonymous
+  visitors. Every cache setting is now MANUAL, and so is the edge cache itself
+  for any zone with proxied hosts, since Cloudflare caches static files by
+  default. If you deployed a Caddyfile with a `cache` directive, regenerate it
+  or remove the directive. `prepare` now exits 10 for any zone with proxied
+  hosts, because that MANUAL item is always there.
 
 ### Fixed: the generated Caddyfile now runs in the Caddy it is written for
 
