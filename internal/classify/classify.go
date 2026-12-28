@@ -242,6 +242,15 @@ func classifyGlobalSettings(s cf.Snapshot, add func(report.Finding)) {
 	st := s.Settings
 	if st.AlwaysUseHTTPS.On() {
 		add(auto("redirect", "always-use-https", "caddy", "Always Use HTTPS → Caddy global HTTP→HTTPS redirect (built in)."))
+	} else if len(s.ProxiedHTTPHosts()) > 0 {
+		// Caddy redirects HTTP to HTTPS on its own for every site with a
+		// certificate, so off had no mapping and the edge redirected anyway.
+		add(report.Finding{
+			Kind: "redirect", Name: "always-use-https", Verdict: report.Ask, Target: "caddy",
+			Rationale: "Always Use HTTPS is off: Cloudflare serves plain HTTP requests. Caddy redirects HTTP to HTTPS (308) unless the site is also served over HTTP.",
+			Question: &report.Question{ID: "plain-http", Prompt: "Keep redirecting HTTP to HTTPS on the new edge, or serve plain HTTP as Cloudflare does?",
+				Options: []string{"redirect", "serve"}, Default: "redirect"},
+		})
 	}
 	if st.HSTS != nil && st.HSTS.Enabled {
 		add(auto("tls", "hsts", "caddy",

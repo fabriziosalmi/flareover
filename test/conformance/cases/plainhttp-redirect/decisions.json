@@ -1,0 +1,4 @@
+{
+ "origin:www.conform.test": "http://flo-c-origin:8080",
+ "plain-http": "redirect"
+}

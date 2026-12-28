@@ -1,0 +1,4 @@
+# client	method	path	user-agent	extra header or curl options	repeat	status	why
+# Always Use HTTPS off, plain-http answered "redirect" (the default): every HTTP request goes to HTTPS.
+neutral	GET	http:/	Mozilla/5.0	-	1	308	asked divergence: plain HTTP is redirected to HTTPS (Caddy's 308)
+neutral	GET	/	Mozilla/5.0	-	1	200	HTTPS is served

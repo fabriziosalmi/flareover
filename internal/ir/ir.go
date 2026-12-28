@@ -51,6 +51,11 @@ type Site struct {
 	// Rules): each routes its matched path to a different origin, emitted as a
 	// matcher-guarded reverse_proxy ahead of the site default.
 	ScopedProxies []ScopedProxy `json:"scoped_proxies,omitempty"`
+	// PlainHTTP serves the site over plain HTTP too, as Cloudflare does with
+	// Always Use HTTPS off, instead of redirecting HTTP to HTTPS. HTTPSOnly
+	// are the paths (Page Rule always_use_https patterns) that still redirect.
+	PlainHTTP bool     `json:"plain_http,omitempty"`
+	HTTPSOnly []string `json:"https_only,omitempty"`
 	// HSTS, HTTP/3 etc. inherited from global unless overridden here.
 }
 
