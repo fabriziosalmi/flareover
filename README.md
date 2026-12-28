@@ -178,7 +178,7 @@ could not:
 | CertMate | a real, publicly-trusted **wildcard certificate** issued via DNS-01 |
 | Garage | generated `garage/provision.sh` (AWS CLI + Garage CLI) run against Garage v2.4.1 in the bundled `deploy/` stack: buckets globally aliased and granted, CORS and expiry read back, public read served on the web endpoint (200) while anonymous S3 stays 403, a second run changes nothing |
 | WireGuard mesh | a real encrypted edge↔origin link, origin inbound-free |
-| secure-proxy-manager | generated egress script applied against the live API, state verified |
+| secure-proxy-manager | generated egress script run twice against secure-proxy-manager v3.45.4: both runs exit 0 and the proxy confirms the reload; through the proxy the allowlisted domain answers 200 and other destinations 403 |
 
 The hand-rolled protocol code (AWS SigV4, PowerDNS rrsets, WireGuard X25519 keys, CertMate DNS-01) is
 verified against the real endpoints.

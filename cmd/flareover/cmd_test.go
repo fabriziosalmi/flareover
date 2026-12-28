@@ -600,3 +600,19 @@ func TestProvisionFailsWhenDNSSECFails(t *testing.T) {
 		t.Fatal("provision exited 0 although DNSSEC signing failed")
 	}
 }
+
+// An --egress-allow entry that is not an IP, a CIDR or a domain is refused at
+// prepare time. Before, it was pasted inside single quotes in the generated
+// script, so a quote in it ran shell commands.
+func TestPrepareRefusesAnUnsafeEgressEntry(t *testing.T) {
+	silence(t)
+	snap := fixture(t, "example.snapshot.json")
+	for _, bad := range []string{"x'; touch /tmp/pwned; echo '", "*.example.com", "localhost"} {
+		if rc := cmdPrepare([]string{snap, "--egress-deny", "--egress-allow", "api.example.com," + bad}); rc != exitUsage {
+			t.Errorf("--egress-allow %q: exit %d, want %d", bad, rc, exitUsage)
+		}
+	}
+	if rc := cmdPrepare([]string{snap, "--egress-deny", "--egress-allow", "api.example.com,203.0.113.0/24"}); rc == exitUsage {
+		t.Error("valid entries were refused")
+	}
+}
