@@ -30,6 +30,22 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### Fixed: TXT records keep their value on every DNS target
+
+Cloudflare stores new TXT content in quotes (`"v=spf1 -all"`). flareover
+quoted it again, so the record served `"\"v=spf1 -all\""`, with the quotes
+inside the value. SPF, DKIM and DMARC records copied this way are not
+recognised by mail servers. Measured on PowerDNS 4.9: `dig TXT` returned the
+inner quotes before this change and the plain value after it. OVH and Leaseweb
+received the quotes as part of the text.
+
+TXT content is now parsed as Cloudflare's quoted strings, or taken as bare
+text for older unquoted records. A text longer than 255 bytes is split into
+several strings, as RFC 1035 requires. Bytes
+outside printable ASCII are written as `\DDD`. If you migrated a zone with
+TXT records, re-run `provision`. On PowerDNS this was measured to replace
+the TXT rrsets in place.
+
 ### Fixed: the generated Caddyfile now runs in the Caddy it is written for
 
 Until now no test ran the generated Caddyfile in a real Caddy. Run in the
