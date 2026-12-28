@@ -1,0 +1,164 @@
+{
+ "schema_version": 2,
+ "zone": {
+  "id": "00000000000000000000000000c0f001",
+  "name": "conform.test",
+  "status": "active",
+  "name_servers": [
+   "ana.ns.cloudflare.com",
+   "bob.ns.cloudflare.com"
+  ]
+ },
+ "settings": {
+  "ssl": "full",
+  "always_use_https": "on",
+  "min_tls_version": "1.2",
+  "tls_1_3": "on",
+  "http3": "on",
+  "cache_level": "basic"
+ },
+ "dns_records": [
+  {
+   "type": "A",
+   "name": "www.conform.test",
+   "content": "192.0.2.80",
+   "ttl": 1,
+   "proxied": true
+  },
+  {
+   "type": "A",
+   "name": "old.conform.test",
+   "content": "192.0.2.80",
+   "ttl": 1,
+   "proxied": true
+  },
+  {
+   "type": "A",
+   "name": "keep.conform.test",
+   "content": "192.0.2.80",
+   "ttl": 1,
+   "proxied": true
+  },
+  {
+   "type": "A",
+   "name": "dflt.conform.test",
+   "content": "192.0.2.80",
+   "ttl": 1,
+   "proxied": true
+  },
+  {
+   "type": "A",
+   "name": "pr.conform.test",
+   "content": "192.0.2.80",
+   "ttl": 1,
+   "proxied": true
+  }
+ ],
+ "page_rules": [
+  {
+   "target": "www.conform.test/old/*",
+   "actions": {
+    "forwarding_url": {
+     "url": "https://www.conform.test/new/$1",
+     "status_code": 301
+    }
+   },
+   "priority": 2,
+   "status": "active"
+  },
+  {
+   "target": "www.conform.test/fixed",
+   "actions": {
+    "forwarding_url": {
+     "url": "https://www.conform.test/target",
+     "status_code": 302
+    }
+   },
+   "priority": 1,
+   "status": "active"
+  },
+  {
+   "target": "pr.conform.test/*",
+   "actions": {
+    "forwarding_url": {
+     "url": "https://elsewhere.example.net/",
+     "status_code": 301
+    }
+   },
+   "priority": 3,
+   "status": "active"
+  }
+ ],
+ "rulesets": [
+  {
+   "id": "c1",
+   "name": "custom",
+   "phase": "http_request_firewall_custom",
+   "rules": [
+    {
+     "description": "block badbot",
+     "expression": "http.user_agent eq \"badbot\"",
+     "action": "block",
+     "enabled": true
+    }
+   ]
+  },
+  {
+   "id": "d1",
+   "name": "redirects",
+   "phase": "http_request_dynamic_redirect",
+   "rules": [
+    {
+     "description": "old host",
+     "expression": "http.host eq \"old.conform.test\"",
+     "action": "redirect",
+     "enabled": true,
+     "action_parameters": {
+      "from_value": {
+       "target_url": {
+        "value": "https://new.example.net/"
+       },
+       "status_code": 301
+      }
+     }
+    },
+    {
+     "description": "keep query",
+     "expression": "http.host eq \"keep.conform.test\"",
+     "action": "redirect",
+     "enabled": true,
+     "action_parameters": {
+      "from_value": {
+       "target_url": {
+        "value": "https://new.example.net/landing"
+       },
+       "status_code": 302,
+       "preserve_query_string": true
+      }
+     }
+    },
+    {
+     "description": "default status",
+     "expression": "http.host eq \"dflt.conform.test\"",
+     "action": "redirect",
+     "enabled": true,
+     "action_parameters": {
+      "from_value": {
+       "target_url": {
+        "value": "https://new.example.net/d"
+       }
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "managed_rulesets": [],
+ "certificates": [],
+ "workers": [],
+ "r2_buckets": [],
+ "ip_access_rules": [],
+ "ua_rules": [],
+ "snippets": [],
+ "email_routing": null
+}

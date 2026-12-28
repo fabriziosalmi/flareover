@@ -307,7 +307,8 @@ func classifyGlobalSettings(s cf.Snapshot, add func(report.Finding)) {
 // --- Page Rules --------------------------------------------------------------
 
 func classifyPageRules(s cf.Snapshot, add func(report.Finding)) {
-	for _, pr := range s.PageRules {
+	fwd := plan.PageRuleRedirectDecisions(s) // the same decisions the plan builder reads
+	for i, pr := range s.PageRules {
 		if pr.Status != "active" {
 			continue
 		}
@@ -320,7 +321,15 @@ func classifyPageRules(s cf.Snapshot, add func(report.Finding)) {
 		for action := range pr.Actions {
 			switch action {
 			case "forwarding_url":
-				add(auto("redirect", name, "caddy", "Page Rule forwarding_url → Caddy redir with the configured status code."))
+				d := fwd[i]
+				switch {
+				case d.Manual != "":
+					add(manual("redirect", name, d.Manual))
+				case d.Note != "":
+					add(partial("redirect", name, "caddy", fmt.Sprintf("Page Rule forwarding_url → Caddy redir to %s (%d). %s", d.Redirect.To, d.Redirect.Status, d.Note)))
+				default:
+					add(auto("redirect", name, "caddy", fmt.Sprintf("Page Rule forwarding_url → Caddy redir to %s (%d).", d.Redirect.To, d.Redirect.Status)))
+				}
 			case "always_use_https":
 				add(auto("redirect", name, "caddy", "Page Rule Always Use HTTPS → Caddy HTTP→HTTPS redirect for the matched pattern."))
 			case "cache_level", "edge_cache_ttl", "browser_cache_ttl":
@@ -342,6 +351,9 @@ func classifyPageRules(s cf.Snapshot, add func(report.Finding)) {
 
 func classifyRulesets(s cf.Snapshot, add func(report.Finding)) {
 	proxied := s.ProxiedHTTPHosts() // hosts that become a Caddy site (for host-scoped rules)
+	// The plan builder reads the same decisions, one per enabled rule of the
+	// redirect phase in snapshot order, which is the order this loop visits.
+	redirects, next := plan.SingleRedirectDecisions(s), 0
 	for _, rs := range s.Rulesets {
 		for _, rule := range rs.Rules {
 			if !rule.Enabled {
@@ -357,7 +369,8 @@ func classifyRulesets(s cf.Snapshot, add func(report.Finding)) {
 			case "http_request_transform", "http_request_late_transform", "http_response_headers_transform":
 				classifyTransform(rule, name, proxied, add)
 			case "http_request_dynamic_redirect":
-				classifyRedirect(rule, name, add)
+				classifyRedirect(redirects[next], name, add)
+				next++
 			case "http_request_cache_settings":
 				add(manual("cache", name, "Cache rule is not reproduced. "+cacheNote))
 			case "http_config_settings":
@@ -592,16 +605,16 @@ func classifyOriginRule(rule cf.Rule, name string, add func(report.Finding)) {
 		"Origin Rule ("+detail+"): path-scoped, or a parameter with no faithful Caddy mapping; recreate by hand (reverse_proxy header_up Host / upstream / matchers)."))
 }
 
-func classifyRedirect(rule cf.Rule, name string, add func(report.Finding)) {
-	tgt, static := cfexpr.StaticRedirectTarget(rule.ActionParams)
-	if static {
-		add(auto("redirect", name, "caddy", fmt.Sprintf("Dynamic redirect with a static target → Caddy redir to %s.", tgt)))
+func classifyRedirect(d plan.SingleRedirectDecision, name string, add func(report.Finding)) {
+	if d.Manual != "" {
+		add(manual("redirect", name, d.Manual))
 		return
 	}
-	// No generator translates an expression-derived target, so asking whether
-	// to "attempt a template" offered a choice that changed nothing.
-	add(manual("redirect", name,
-		"Redirect target is built from request fields by a Cloudflare expression; flareover generates no redirect for it. Recreate it by hand as a Caddy redir with placeholders ({host}, {uri}, {path}, {query})."))
+	q := ""
+	if d.Redirect.KeepQuery {
+		q = ", with the request query string"
+	}
+	add(auto("redirect", name, "caddy", fmt.Sprintf("Single Redirect with a static target → Caddy redir to %s (%d%s), before the WAF as on Cloudflare.", d.Redirect.To, d.Redirect.Status, q)))
 }
 
 // --- Managed rules / Workers / misc -----------------------------------------

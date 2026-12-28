@@ -165,13 +165,19 @@ for case in $cases; do
 	while IFS=$'\t' read -r client method path ua extra repeat want why; do
 		case "$client" in '' | '#'*) continue ;; esac
 		net=$(client_net "$client") || { say "unknown client $client in $dir/expect.tsv"; exit 1; }
-		# A path written "http:/..." is requested over plain HTTP on port 80.
+		# A path written "http:/..." is requested over plain HTTP on port 80;
+		# one written "//name/..." is requested over HTTPS on that host.
+		h=$host
 		case "$path" in
-		http:*) url="http://$host${path#http:}" port=80 ;;
-		*) url="https://$host$path" port=443 ;;
+		http:*) url="http://$h${path#http:}" port=80 ;;
+		//*) h=${path#//} h=${h%%/*} url="https:$path" port=443 ;;
+		*) url="https://$h$path" port=443 ;;
 		esac
-		args=(-sk -o /dev/null -w '%{http_code}' -X "$method" -A "$ua"
-			--resolve "$host:$port:$(edge_ip "$net")" "$url")
+		# A status followed by a URL also checks the Location header.
+		format='%{http_code}'
+		case "$want" in *' '*) format='%{http_code} %header{location}' ;; esac
+		args=(-sk -o /dev/null -w "$format" -X "$method" -A "$ua"
+			--resolve "$h:$port:$(edge_ip "$net")" "$url")
 		# The extra column is a request header, or curl options when it starts
 		# with "--" (TLS version probes; status 000 means the handshake failed).
 		case "$extra" in

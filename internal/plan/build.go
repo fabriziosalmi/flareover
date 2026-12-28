@@ -245,6 +245,7 @@ func buildSites(s cf.Snapshot, opts Options) []ir.Site {
 	scheme, verify := originScheme(s, opts)
 	siteHeaders := buildHeaders(s)
 	siteRewrites := buildRewrites(s)
+	siteRedirects := redirectsByHost(s)
 	scopedProxies := pathScopedProxies(s, scheme, verify)
 	// A Cloudflare wildcard edge certificate becomes one CertMate wildcard,
 	// unless the CA issues none: then every host gets its own certificate.
@@ -305,7 +306,7 @@ func buildSites(s cf.Snapshot, opts Options) []ir.Site {
 			},
 			Headers:   headersForSite(siteHeaders, rec.Name),
 			Rewrites:  rewritesForSite(siteRewrites, rec.Name),
-			Redirects: redirectsForHost(s, rec.Name),
+			Redirects: siteRedirects[rec.Name],
 		}
 		site.PlainHTTP, site.HTTPSOnly = plainHTTP(s, opts, rec.Name)
 		// Apply a host-scoped Origin Rule (host_header / origin / sni), if the
@@ -617,46 +618,6 @@ func plainHTTP(s cf.Snapshot, opts Options, host string) (bool, []string) {
 // redirectsForHost collects redirects that faithfully bind to a given host:
 // dynamic redirects with a static target guarded by `http.host eq "<host>"`,
 // and Page Rule forwarding_url rules whose pattern is on that host.
-func redirectsForHost(s cf.Snapshot, host string) []ir.Redirect {
-	var reds []ir.Redirect
-	for _, rs := range s.Rulesets {
-		if rs.Phase != "http_request_dynamic_redirect" {
-			continue
-		}
-		for _, rule := range rs.Rules {
-			if !rule.Enabled {
-				continue
-			}
-			h, ok := cfexpr.HostEq(rule.Expression)
-			if !ok || h != host {
-				continue
-			}
-			tgt, static := cfexpr.StaticRedirectTarget(rule.ActionParams)
-			if !static {
-				continue
-			}
-			reds = append(reds, ir.Redirect{Match: "*", To: tgt, Status: cfexpr.RedirectStatus(rule.ActionParams)})
-		}
-	}
-	for _, pr := range s.PageRules {
-		if pr.Status != "active" {
-			continue
-		}
-		fwd, ok := pr.Actions["forwarding_url"].(map[string]any)
-		if !ok || pageRuleHost(pr.Target) != host {
-			continue
-		}
-		to, _ := fwd["url"].(string)
-		status := 302
-		if sc, ok := fwd["status_code"].(float64); ok {
-			status = int(sc)
-		}
-		reds = append(reds, ir.Redirect{Match: pageRulePath(pr.Target), To: to, Status: status})
-	}
-	sort.SliceStable(reds, func(i, j int) bool { return reds[i].Match < reds[j].Match })
-	return reds
-}
-
 // --- WAF ---------------------------------------------------------------------
 
 func buildWAF(s cf.Snapshot, opts Options) ir.WAFPolicy {

@@ -6,6 +6,7 @@ package ir
 import (
 	"fmt"
 	"net"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -60,6 +61,9 @@ func (p Plan) Validate() error {
 		for j, r := range s.Rewrites {
 			checkMatcher(fmt.Sprintf("plan.Sites[%d].Rewrites[%d].Match", i, j), r.Match, note)
 		}
+		for j, r := range s.Redirects {
+			checkRedirect(fmt.Sprintf("plan.Sites[%d].Redirects[%d]", i, j), r, note)
+		}
 	}
 	for i, r := range p.DNS.Records {
 		if r.Name != "" && !textguard.IsHostname(r.Name) {
@@ -72,6 +76,38 @@ func (p Plan) Validate() error {
 	}
 	return fmt.Errorf("generated plan failed validation (this is a bug, or a hand-edited decisions file):\n  - %s",
 		strings.Join(problems, "\n  - "))
+}
+
+// RedirectTargetProblem says why s cannot be written as a redir target, or ""
+// when it is an absolute http(s) URL with nothing Caddy reads as syntax: a
+// brace is a placeholder ({env.NAME} would put an environment variable in the
+// Location header), whitespace and quotes split or end the token. $1..$9 are
+// Page Rule wildcard references and are checked by the caller.
+func RedirectTargetProblem(s string) string {
+	if strings.ContainsAny(s, "{}\"'\\ \t") {
+		return "contains characters Caddy reads as Caddyfile syntax or placeholders"
+	}
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "is not an absolute http or https URL"
+	}
+	return ""
+}
+
+// checkRedirect validates the fields of a Redirect that are interpolated into
+// a redir directive.
+func checkRedirect(path string, r Redirect, note func(string, ...any)) {
+	if why := RedirectTargetProblem(r.To); why != "" {
+		note("%s.To %q %s", path, r.To, why)
+	}
+	if r.Match != "*" && (!strings.HasPrefix(r.Match, "/") || strings.ContainsAny(r.Match, "{}\"'\\ \t?#")) {
+		note("%s.Match %q is not * or a path pattern", path, r.Match)
+	}
+	switch r.Status {
+	case 301, 302, 303, 307, 308:
+	default:
+		note("%s.Status %d is not a redirect status", path, r.Status)
+	}
 }
 
 // checkOrigin validates the fields of an Origin that are interpolated into the

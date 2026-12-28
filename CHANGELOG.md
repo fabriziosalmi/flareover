@@ -30,6 +30,38 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### Fixed: redirects answer what Cloudflare answers
+
+Measured in a new conformance case on the pinned Caddy: 7 of 11 rows
+diverged from Cloudflare before this change, none after.
+
+- A Single Redirect with a static target sent the request path and query
+  along (`https://new.example.net//a/b?x=1`). Cloudflare uses the target as a
+  literal `Location`; the query string is added only with
+  `preserve_query_string`, and the default status is 301, not 302.
+- Single Redirects now run before the WAF (`order redir before waf`), as
+  Cloudflare runs them before custom rules and rate limiting. Before, a
+  request the WAF blocks got a 403 where Cloudflare redirects.
+- A Single Redirect matching anything but `http.host eq "<host>"` (a path,
+  a compound expression) was reported AUTO and generated nothing. It is
+  MANUAL, and so is one on a host that is not proxied, a second one on the
+  same host, and one whose target is not an absolute URL.
+- A Page Rule forward without `$1` on `/*` appended the path; its
+  destination is fixed. A trailing wildcard may include the query string
+  and `$1` now carries it.
+- A Page Rule pattern with a wildcard in the host (`*example.com/old/*`)
+  was reported AUTO and generated nothing; one limited to a scheme
+  (`http://...`) was generated for HTTPS as well. Both are MANUAL, and so is
+  a forward that another Page Rule of the same or a higher priority may
+  shadow: Cloudflare applies only the highest-priority match.
+- A redirect target is checked before it reaches the Caddyfile. Caddy
+  expands placeholders in it at request time: measured, a target holding
+  `{env.NAME}` put that environment variable of the Caddy process in the
+  `Location` header. Such a target is now MANUAL, and `Plan.Validate`
+  refuses it in a hand-edited plan.
+
+If you deployed a Caddyfile with redirects, regenerate it.
+
 ### Fixed: Always Use HTTPS off is a question, not a silent redirect
 
 With Always Use HTTPS off, Cloudflare serves plain HTTP. flareover reported

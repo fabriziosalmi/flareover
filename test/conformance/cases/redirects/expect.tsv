@@ -1,0 +1,13 @@
+# client	method	path	user-agent	extra header or curl options	repeat	status [location]	why (Cloudflare semantics)
+# A path written //host/... is requested over HTTPS on that host. A status followed by a URL also checks the Location header.
+neutral	GET	//www.conform.test/	Mozilla/5.0	-	1	200	no redirect matches the www host root
+neutral	GET	//old.conform.test/a/b?x=1	Mozilla/5.0	-	1	301 https://new.example.net/	Single Redirect static target: the Location is the literal target, path and query dropped
+neutral	GET	//keep.conform.test/a?x=1	Mozilla/5.0	-	1	302 https://new.example.net/landing?x=1	preserve_query_string appends the request query to the literal target
+neutral	GET	//keep.conform.test/a	Mozilla/5.0	-	1	302 https://new.example.net/landing	preserve_query_string with no query adds nothing
+neutral	GET	//dflt.conform.test/x	Mozilla/5.0	-	1	301 https://new.example.net/d	Single Redirect status_code defaults to 301
+neutral	GET	//old.conform.test/	badbot	-	1	301 https://new.example.net/	Single Redirects run before the WAF custom rules (http_request_dynamic_redirect precedes http_request_firewall_custom)
+neutral	GET	//www.conform.test/	badbot	-	1	403	the WAF still blocks on a host with no redirect
+neutral	GET	//www.conform.test/old/a?x=1	Mozilla/5.0	-	1	301 https://www.conform.test/new/a?x=1	Page Rule wildcard may include the query string, and $1 carries it
+neutral	GET	//www.conform.test/old/	Mozilla/5.0	-	1	301 https://www.conform.test/new/	a wildcard matches even if no characters are present
+neutral	GET	//www.conform.test/fixed	Mozilla/5.0	-	1	302 https://www.conform.test/target	Page Rule forwarding without $1: the destination is fixed
+neutral	GET	//pr.conform.test/a/b?x=1	Mozilla/5.0	-	1	301 https://elsewhere.example.net/	catch-all Page Rule without $1: the destination is fixed, path not appended
