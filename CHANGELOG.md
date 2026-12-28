@@ -30,6 +30,15 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### The edge Caddy is built with caddy-waf v0.4.20
+
+`deploy/Dockerfile.caddy` and the build line flareover prints pin caddy-waf
+v0.4.20 instead of v0.4.19. For a generated edge this means: a country or ASN
+rule whose GeoIP database is missing now stops Caddy from starting, where
+v0.4.19 started and answered 403 to every request (the cloud-init already
+checks the databases before it starts Caddy); WebSockets and server-sent
+events work behind the WAF; and the WAF's GeoIP cache is bounded.
+
 ### Fixed: provision no longer publishes a zone without the hosts whose origin is unanswered
 
 Measured on PowerDNS 4.9.17 with the Quick Start's `resolve --defaults`
