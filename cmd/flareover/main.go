@@ -84,9 +84,10 @@ PHASES
                             answered-ASK surface.
   provision ...             Stand up the target via APIs (DNS zone + DNSSEC,
                             CertMate DNS-01 certs). --pdns-url (PowerDNS), or
-                            --dns scaleway|ovh|gandi|leaseweb|hetzner|route53|
-                            clouddns|azure / --certmate-url.
+                            --dns scaleway|ovh|gandi|leaseweb|route53|clouddns|
+                            azure / --certmate-url. See PROVISION FLAGS.
   present ...               Parity gate: live edge vs staged edge (--after-addr).
+                            See PRESENT AND EXECUTE FLAGS.
   execute ...               Orchestrate the phases live up to the gated cutover.
                             Stops on MANUAL items unless --accept-manual.
   storage <buckets.json>    Migrate object storage (R2/S3) → self-hosted Garage
@@ -97,7 +98,7 @@ PHASES
                             <service-point-url>. --minio-endpoint sets the S3
                             endpoint for any destination. The generated scripts use
                             the AWS CLI (Garage also its own CLI). Emits an rclone
-                            data-copy plan too.
+                            data-copy plan too. See STORAGE FLAGS.
   guard --url ...           Failguards watchdog: health-watch + rollback/failover
                             trigger. See GUARD FLAGS.
   doctor ...                Read-only pre-flight: is every target reachable,
@@ -105,12 +106,54 @@ PHASES
   providers                 List EU edge providers with their honest sovereignty
                             tier (EU-owned vs US-operator/EU-region).
 
+Every phase prints this text with -h or --help.
+
+RESOLVE FLAGS
+  --defaults         accept the safe default for every ASK
+  --merge <file>     layer answers onto an existing lock
+  --decisions <file> write the lock to <file> instead of stdout
+
 DOCTOR FLAGS
   --pdns-url  (+ PDNS_API_KEY env)   probe the PowerDNS API + auth
-  --certmate-url (+ CERTMATE_TOKEN)  probe CertMate health + DNS-provider config
+  --certmate-url (+ CERTMATE_TOKEN)  probe CertMate health, token, DNS provider, CA account
+  --certmate-dns <provider>          the provider provision will use (default powerdns)
+  --certmate-account <id>            the account provision will use (default: any configured)
+  --ca <name>                        the CA provision will use: email, and EAB for actalis
   --minio-endpoint <url>             probe object-storage (S3) reachability
-  --spm-url <url>                    probe secure-proxy-manager readiness
+  --spm-url <url> (+ SPM_TOKEN env)  probe secure-proxy-manager readiness, and the
+                                     token's write scope when SPM_TOKEN is set
   --check-caddy                      check the local caddy build (caddy-waf + souin)
+
+PROVISION FLAGS (secrets only from the env: PDNS_API_KEY, CERTMATE_TOKEN)
+  --snapshot <file> / --decisions <file>  inputs
+  --dns <id>                 DNS target (default powerdns, with --pdns-url)
+  --pdns-url <url>           PowerDNS API
+  --nameservers a,b          the zone's apex NS, host names; required with powerdns
+  --edge-ip <ip> / --edge-ip6 <ip>  the edge proxied records repoint to
+  --certmate-url <url>       CertMate API: one DNS-01 certificate per site
+  --certmate-dns <provider>  DNS provider CertMate solves DNS-01 against
+  --certmate-account <id>    CertMate account for that provider
+  --ca <name>                letsencrypt (default) | actalis (no wildcard)
+  --origin-ca <path>         as for prepare
+  --cert-out <dir>           also download each certificate to <dir>/<name>/
+
+PRESENT AND EXECUTE FLAGS
+  --snapshot <file> / --decisions <file>  inputs
+  --after-addr <host:port>   the staged edge to compare against (required)
+  --before-scheme <s>        scheme for the live edge (default https)
+  --after-scheme <s>         scheme for the staged edge (default https)
+  --insecure-after           skip TLS verification of the staged edge (internal CA)
+  --accept-manual            execute only: proceed although MANUAL items remain
+
+STORAGE FLAGS
+  --dest <id> / --region <r>  destination and its region (see PHASES)
+  --minio-endpoint <url>     S3 endpoint for any destination
+  --minio-alias <name>       rclone remote name for the destination
+  --extract-r2               extract the buckets from R2 first (CLOUDFLARE_API_TOKEN,
+                             CLOUDFLARE_ACCOUNT_ID)
+  --extract-s3               extract them from S3 first: --s3-endpoint <url>
+                             [--s3-region <r>], AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY
+  --decisions <file> / --out <dir>
 
 ASSESS FLAGS
   --md      emit the report as Markdown (migration-report fragment)
@@ -139,11 +182,15 @@ PREPARE FLAGS
                        Omit if the replacement origin cert is publicly trusted.
   --stack <id>         target stack profile (default: caddy)
   --dns <id>           authoritative DNS target: powerdns (default, self-hosted),
-                       bunny, or managed scaleway / ovh / gandi / leaseweb / hetzner
+                       bunny, or managed scaleway / ovh / gandi / leaseweb
                        (EU-owned) · route53 / clouddns / azure (AWS/Google/Microsoft,
                        US-operated, NOT sovereign). Apply live: "provision --dns
                        <id>", creds in env.
   --out <dir>          write artifacts under <dir> (default: stdout preview)
+  --egress-deny        outbound shield (secure-proxy-manager): deny by default
+  --egress-allow a,b   destinations the shield allows: IP addresses, CIDRs or
+                       domain names (no wildcard)
+  --egress-ssl-bump    TLS inspection in the shield: installs a MITM CA on clients
   --validate           prove the generated Caddyfile + zone parse (caddy validate)
   --rotate-mesh-keys   mint NEW WireGuard keys instead of reusing the ones already
                        under <out>/mesh. Breaks a deployed tunnel until BOTH ends
@@ -154,6 +201,17 @@ PREPARE FLAGS
   --edge-provider <key>  emit a cloud-init per edge to boot it on that provider
                        (see "flareover providers"); requires --mesh-edge
 `
+
+// wantsHelp reports a -h or --help among a phase's arguments. No phase takes
+// either as a value, so it is always a request for help.
+func wantsHelp(args []string) bool {
+	for _, a := range args {
+		if a == "-h" || a == "--help" {
+			return true
+		}
+	}
+	return false
+}
 
 // version is stamped at build time via -ldflags "-X main.version=…" (goreleaser
 // sets it from the git tag). It stays "dev" for `go run` and local builds.
@@ -230,6 +288,11 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	rootCtx = ctx
+	// "<phase> --help" printed "unknown flag" and exited 2 on every phase.
+	if wantsHelp(os.Args[2:]) {
+		fmt.Print(usage)
+		return
+	}
 	switch os.Args[1] {
 	case "version", "--version", "-v":
 		fmt.Print(versionLine())

@@ -30,6 +30,15 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### Fixed: every phase answers --help, and the help lists every flag
+
+`flareover <phase> --help` printed "unknown flag" and exited 2 on every
+phase (`doctor` said "--help needs a value"). `-h` and `--help` now print
+the usage text and exit 0. The text lists every flag the phases parse: it
+lacked the provision, present, execute, storage, resolve and egress flags,
+and still offered the retired `--dns hetzner`. A test reads the parsers and
+fails on a flag the help does not list.
+
 ### Fixed: header transforms send the literal value, or are MANUAL
 
 Measured in a new conformance case on the pinned Caddy: 3 of 7 rows diverged

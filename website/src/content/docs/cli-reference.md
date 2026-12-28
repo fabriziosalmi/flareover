@@ -8,6 +8,8 @@ flareover <phase> [args]
 flareover version
 ```
 
+Every phase prints the usage text with `-h` or `--help` (exit `0`).
+
 All credentials are read from **environment variables**, never passed on the command line. See [Security](/docs/security/) for the full list.
 
 ## Phases
@@ -72,6 +74,9 @@ Generate the target-stack artifacts (Caddyfile, caddy-waf rules, PowerDNS zone, 
 | `--stack <id>` | Target stack profile (default: `caddy`) |
 | `--dns <id>` | Authoritative DNS target: see [DNS Targets](/docs/dns-targets/) |
 | `--out <dir>` | Write artifacts under `<dir>` (default: stdout preview) |
+| `--egress-deny` | Outbound shield (secure-proxy-manager): deny egress by default |
+| `--egress-allow a,b` | Destinations the shield allows: IP addresses, CIDRs or domain names (no wildcard); anything else is exit `2` |
+| `--egress-ssl-bump` | TLS inspection in the shield: installs a MITM CA on clients, a legal and privacy decision |
 | `--validate` | Prove the generated Caddyfile + zone parse (`caddy validate`) |
 | `--mesh-edge [name=]<host:port>` | WireGuard tunnel to keep an existing origin unchanged; repeat for an HA edge front |
 | `--edge-provider <key>` | Emit a cloud-init to boot each edge on that provider (requires `--mesh-edge`) |
@@ -110,6 +115,16 @@ Stand the target up via APIs (DNS zone + DNSSEC, CertMate DNS-01 certs).
 ### `present …`
 Parity gate: probe the live edge vs the staged edge (`--after-addr <host:port>`) and diff status / redirects / headers / body. **Exit `12`** on a HARD divergence.
 
+| Flag | Effect |
+|------|--------|
+| `--snapshot <file>` / `--decisions <file>` | Inputs |
+| `--after-addr <host:port>` | The staged edge (required) |
+| `--before-scheme <s>` | Scheme for the live edge (default `https`) |
+| `--after-scheme <s>` | Scheme for the staged edge (default `https`) |
+| `--insecure-after` | Skip TLS verification of the staged edge (an internal CA) |
+
+`execute` takes the same flags.
+
 ### `execute …`
 Orchestrate the phases live up to the gated cutover. The DNS flip stays your explicit step. **Exit `12`** if the parity gate blocks the cutover.
 
@@ -130,7 +145,9 @@ Migrate object storage (R2/S3) → self-hosted Garage (default), an existing Min
 | `--dest <id>` | `garage` (default) \| `minio` \| `scaleway` \| `ovh` \| `contabo` \| `aruba` |
 | `--region <r>` | Provider region (EU-scoped) |
 | `--minio-endpoint <url>` | S3 endpoint for any destination (required for `--dest aruba`; the self-hosted Garage or MinIO endpoint). The name is historical |
+| `--minio-alias <name>` | rclone remote name for the destination |
 | `--extract-r2` / `--extract-s3` | Extract buckets from R2 / S3 first |
+| `--s3-endpoint <url>` / `--s3-region <r>` | The source S3 for `--extract-s3` (keys: `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` env) |
 
 ### `doctor …`
 Read-only pre-flight: is every target reachable, authorized, and configured? GO/NO-GO before you provision (exit `0` only when ready).
