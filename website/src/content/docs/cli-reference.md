@@ -43,10 +43,12 @@ Classify a snapshot into an honest AUTO/ASK/MANUAL coverage report.
 **Exit codes:** `0` = all AUTO · `11` = has ASK items · `10` = has MANUAL items. (Useful as a CI gate.)
 
 ### `resolve <snapshot.json>`
-Walk the ASK questions into a `decisions.lock`. Interactive on a TTY.
+Walk the ASK questions into a `decisions.lock`. Interactive on a TTY: an answer that is
+not one of the listed options is asked again, never written.
 
 | Flag | Effect |
 |------|--------|
+| `--decisions <file>` | Write the lock to this file (default: stdout) |
 | `--defaults` | Accept the safe default for every ASK |
 | `--merge <file>` | Layer answers onto an existing lock |
 
@@ -81,11 +83,12 @@ cannot invalidate a tunnel you have already deployed. `--rotate-mesh-keys` opts 
 key material: the old keys are replaced, and **both** ends of the mesh (every edge *and*
 the origin) must be redeployed together or the tunnel stops authenticating.
 
-**Exit codes:** `0` = everything AUTO · `11` = ASK items remain · `10` = MANUAL items
-remain. The artifacts are written in every case — they are the AUTO plus answered-ASK
-surface and they are correct — but a non-zero code says the migration is not complete,
-and `prepare` prints the MANUAL list so you can see what the generated stack does not
-reproduce.
+**Exit codes:** `0` = nothing left open · `11` = an ASK has no answer in `--decisions`
+(its default was used) · `10` = MANUAL items remain · `2` = an answer in `--decisions` is
+not one of its question's options. An answered ASK is settled and does not hold the code
+up. The artifacts are written in every case except `2`, and the preview (no `--out`)
+ends on the same codes. `prepare` lists on stderr each MANUAL item, or each unanswered
+question with its id and default, so you can see what is still open.
 
 ### `provision …`
 Stand the target up via APIs (DNS zone + DNSSEC, CertMate DNS-01 certs).
@@ -183,8 +186,8 @@ Print the build version.
 |------|-------|---------|
 | `0` | all | Success / clean |
 | `1` | all | Runtime error |
-| `2` | all | Usage / bad arguments |
+| `2` | all | Usage / bad arguments. From `prepare`, `provision` and `storage` also: an answer in `--decisions` that is not one of its question's options (`"Yes"` for `yes`/`no`). |
 | `10` | `extract`, `assess`, `prepare`, `storage`, `execute` | MANUAL items present. From `extract` it means the capture is **partial**: one or more surfaces could not be read, and each becomes a MANUAL item downstream. `prepare` still writes its artifacts; `execute` refuses to proceed without `--accept-manual`. |
-| `11` | `assess`, `prepare`, `storage` | ASK items present (no MANUAL) |
+| `11` | `assess`, `prepare`, `storage` | ASK items without an answer (no MANUAL). `assess` takes no answers, so any ASK gives 11 there; `prepare` and `storage` count only the questions `--decisions` leaves open, and list them. |
 | `12` | `present`, `execute` | Parity divergence / cutover blocked |
 | `20` | `guard` | The failguard fired: the rollback / failover trigger ran |

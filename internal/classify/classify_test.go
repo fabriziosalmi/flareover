@@ -182,7 +182,7 @@ func TestClassifyFixtureVerdicts(t *testing.T) {
 		{"redirect", "apex to www", report.Auto},                      // static target
 		{"waf-managed", "Cloudflare OWASP Core Ruleset", report.Auto}, // PARTIAL == emitted
 		{"worker", "example.com/api/*", report.Manual},
-		{"r2", "example-assets", report.Ask},
+		{"r2", "example-assets", report.Manual}, // prepare generates nothing; `storage` does
 		{"email", "example.com", report.Manual},
 		{"ua-block", "block curl", report.Auto},               // UA block → caddy-waf
 		{"ua-block", "challenge scanner", report.Ask},         // UA challenge → ASK

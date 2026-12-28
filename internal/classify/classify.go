@@ -581,11 +581,10 @@ func classifyRedirect(rule cf.Rule, name string, add func(report.Finding)) {
 		add(auto("redirect", name, "caddy", fmt.Sprintf("Dynamic redirect with a static target → Caddy redir to %s.", tgt)))
 		return
 	}
-	add(report.Finding{
-		Kind: "redirect", Name: name, Verdict: report.Ask, Target: "caddy",
-		Rationale: "Redirect target is expression-derived (built from request fields). Caddy can template many of these, but not all Cloudflare functions have equivalents.",
-		Question:  &report.Question{ID: "redirect-template:" + name, Prompt: "Attempt a Caddy template for this dynamic redirect?", Options: []string{"yes", "no"}, Default: "no"},
-	})
+	// No generator translates an expression-derived target, so asking whether
+	// to "attempt a template" offered a choice that changed nothing.
+	add(manual("redirect", name,
+		"Redirect target is built from request fields by a Cloudflare expression; flareover generates no redirect for it. Recreate it by hand as a Caddy redir with placeholders ({host}, {uri}, {path}, {query})."))
 }
 
 // --- Managed rules / Workers / misc -----------------------------------------
@@ -709,11 +708,11 @@ func classifyLoadBalancers(s cf.Snapshot, add func(report.Finding)) {
 
 func classifyR2(s cf.Snapshot, add func(report.Finding)) {
 	for _, b := range s.R2Buckets {
-		add(report.Finding{
-			Kind: "r2", Name: b.Name, Verdict: report.Ask, Target: "garage",
-			Rationale: "R2 bucket → Garage bucket on your own VPS (S3-compatible; see `flareover storage` for what Garage does and does not reproduce). Bucket + data copy is deterministic; application code that binds to R2 must be repointed by hand.",
-			Question:  &report.Question{ID: "r2-migrate:" + b.Name, Prompt: fmt.Sprintf("Provision a Garage bucket and copy data for %q?", b.Name), Options: []string{"yes", "no"}, Default: "no"},
-		})
+		// prepare writes nothing for a bucket: the bucket and its data are
+		// `flareover storage`'s job, so the zone report says so instead of
+		// asking a question no generator reads.
+		add(manual("r2", b.Name,
+			"R2 bucket: prepare generates nothing for it. Run `flareover storage --extract-r2` to classify the bucket and generate the bucket and data-copy scripts; application code that binds to R2 must be repointed by hand."))
 	}
 }
 

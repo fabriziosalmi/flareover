@@ -74,7 +74,7 @@ This writes the deployable artifacts (Caddyfile, caddy-waf rules, PowerDNS zone,
 
 > Generation is a **pure function** of `snapshot + decisions.lock`: run it twice, get byte-identical config. Review `./out` in `git` before anything goes live — **except `<out>/mesh/*.wg0.conf`, which carry WireGuard private keys**. `prepare` writes a `.gitignore` beside them for exactly this reason; keep the rest of `./out` in a private repository anyway. (Those keys are the one thing not derived from the inputs: `--mesh-edge` generates them on the *first* run and reuses them afterwards, so re-running still diffs clean. See [The Contract](/docs/the-contract/).)
 
-`prepare` exits `10` if the report still contains MANUAL items and `11` if it contains ASK items, and prints the MANUAL list. The artifacts are written either way — they are the AUTO plus answered-ASK surface and they are correct — but the exit code tells you the migration is not complete.
+`prepare` exits `10` if the report still contains MANUAL items and prints them, and `11` if an ASK has no answer in `--decisions`, listing each open question with its id and default; an answered ASK does not count. The artifacts are written either way — they are the AUTO plus answered-ASK surface and they are correct — but the exit code tells you the migration is not complete.
 
 ## 6. Pre-flight: is the target ready?
 
