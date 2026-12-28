@@ -33,20 +33,11 @@ type Options struct {
 	OriginCA string
 	// Decisions maps report.Question.ID → chosen answer.
 	Decisions map[string]string
-	// Blocklists names external threat feeds to layer onto the WAF: "domain"
-	// and/or "ip" (from the fabriziosalmi/blacklists project).
-	Blocklists []string
 	// Egress* configure the optional outbound shield (secure-proxy-manager).
 	EgressDeny    bool
 	EgressAllow   []string
 	EgressSSLBump bool
 }
-
-// Blocklist feed URLs (fabriziosalmi/blacklists, published on the `latest` tag).
-const (
-	blocklistDomainURL = "https://github.com/fabriziosalmi/blacklists/releases/download/latest/blacklist.txt"
-	blocklistIPURL     = "https://github.com/fabriziosalmi/blacklists/releases/download/latest/ip_blacklist.txt"
-)
 
 func (o Options) answer(id string) (string, bool) {
 	v, ok := o.Decisions[id]
@@ -86,18 +77,9 @@ func Build(s cf.Snapshot, opts Options) (ir.Plan, error) {
 	p.DNS = buildDNS(s, opts)
 	p.Sites = buildSites(s, opts)
 	p.WAF = buildWAF(s, opts)
-	for _, kind := range opts.Blocklists {
-		switch strings.ToLower(strings.TrimSpace(kind)) {
-		case "domain":
-			p.WAF.Blocklists = append(p.WAF.Blocklists, ir.Blocklist{Kind: "domain", URL: blocklistDomainURL})
-		case "ip":
-			p.WAF.Blocklists = append(p.WAF.Blocklists, ir.Blocklist{Kind: "ip", URL: blocklistIPURL})
-		}
-	}
 	if opts.EgressDeny || len(opts.EgressAllow) > 0 {
 		p.Egress = &ir.EgressPolicy{
 			DefaultDeny: opts.EgressDeny, Allow: opts.EgressAllow, SSLBump: opts.EgressSSLBump,
-			Blocklists: p.WAF.Blocklists,
 		}
 	}
 	// The last gate before any generator renders this. Build is the single

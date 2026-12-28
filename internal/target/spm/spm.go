@@ -46,13 +46,6 @@ func Generate(e ir.EgressPolicy) []target.Artifact {
 		b.WriteString("\n")
 	}
 
-	for _, bl := range e.Blocklists {
-		fmt.Fprintf(&b, "api /api/blacklists/import -X POST --data '{\"type\":%q,\"url\":%q}'\n", bl.Kind, bl.URL)
-	}
-	if len(e.Blocklists) > 0 {
-		b.WriteString("\n")
-	}
-
 	note := "run with SPM_URL + SPM_TOKEN set; enables fail-closed egress + allowlist"
 	if e.SSLBump {
 		b.WriteString("# TLS inspection (SSL-Bump): CONFIRMED. Installs a MITM CA on clients; a legal/privacy decision.\n")

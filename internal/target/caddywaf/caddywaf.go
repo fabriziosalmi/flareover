@@ -4,14 +4,12 @@
 // Package caddywaf renders the caddy-waf rule corpus (rules.json) from the
 // plan's WAF policy. The Caddyfile (see the caddy package) references this file
 // via `rule_file` and carries the directive-level policy (rate limits, ASN/
-// country blocks, blocklists); this package owns only the JSON rule set so the
+// country blocks, the IP deny list); this package owns only the JSON rule set so the
 // two concerns stay separate and diffable.
 package caddywaf
 
 import (
 	"encoding/json"
-	"fmt"
-	"strings"
 
 	"github.com/fabriziosalmi/flareover/internal/ir"
 	"github.com/fabriziosalmi/flareover/internal/target"
@@ -77,26 +75,6 @@ func (Generator) Generate(p ir.Plan) ([]target.Artifact, error) {
 	if len(p.WAF.BlockIPs) > 0 {
 		arts = append(arts, target.Artifact{
 			Path: "caddy-waf/ip_blacklist.txt", Content: ipList(p.WAF.BlockIPs), Mode: 0o644,
-		})
-	}
-	// External threat feeds → an update script (run on a timer) that refreshes the
-	// list files caddy-waf reads. Domain feed replaces the domain list; IP feed
-	// appends to the local deny list so both sources coexist.
-	if len(p.WAF.Blocklists) > 0 {
-		var s strings.Builder
-		s.WriteString("#!/usr/bin/env bash\n# flareover-generated blocklist refresh (run on a systemd timer / cron).\nset -euo pipefail\n\n")
-		for _, bl := range p.WAF.Blocklists {
-			switch bl.Kind {
-			case "domain":
-				fmt.Fprintf(&s, "curl -fsSL %q -o /etc/caddy/waf/domains.txt\n", bl.URL)
-			case "ip":
-				fmt.Fprintf(&s, "curl -fsSL %q >> /etc/caddy/waf/ip_blacklist.txt\n", bl.URL)
-			}
-		}
-		s.WriteString("\n# reload so caddy-waf picks up the refreshed lists\ncaddy reload --config /etc/caddy/Caddyfile 2>/dev/null || systemctl reload caddy\n")
-		arts = append(arts, target.Artifact{
-			Path: "caddy-waf/update-blocklists.sh", Content: []byte(s.String()), Mode: 0o755,
-			Note: "run on a timer to keep the threat feeds fresh",
 		})
 	}
 	return arts, nil

@@ -100,27 +100,6 @@ func TestUABlockMaterializes(t *testing.T) {
 	}
 }
 
-func TestBlocklistsWiring(t *testing.T) {
-	s := load(t)
-	p, err := plan.Build(s, plan.Options{Blocklists: []string{"domain", "ip"}, Decisions: map[string]string{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(p.WAF.Blocklists) != 2 {
-		t.Fatalf("expected 2 blocklist feeds, got %d", len(p.WAF.Blocklists))
-	}
-	arts, _ := caddywaf.Generator{}.Generate(p)
-	var script string
-	for _, a := range arts {
-		if a.Path == "caddy-waf/update-blocklists.sh" {
-			script = string(a.Content)
-		}
-	}
-	if !strings.Contains(script, "fabriziosalmi/blacklists") || !strings.Contains(script, "caddy reload") {
-		t.Errorf("update script missing feed URL or reload:\n%s", script)
-	}
-}
-
 func TestWAFPolicyValues(t *testing.T) {
 	p, err := plan.Build(load(t), buildPlan(t, load(t)))
 	if err != nil {

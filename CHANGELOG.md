@@ -84,6 +84,14 @@ these ways. Regenerate with `prepare` and redeploy the Caddyfile and
   so most zones hit this. The setting is now a question, `min-tls-floor`, with
   the options 1.2 (the default) and 1.3. Clients that only speak TLS 1.0 or 1.1
   are refused on the new edge. 1.2 and 1.3 still carry over unchanged.
+- **`prepare --blocklists` is deprecated and ignored.** The domain feed was
+  wired to caddy-waf's `dns_blacklist_file`, which matches the request's Host
+  header, so it blocked nothing inbound. The IP feed URL answers 404, so the
+  generated `update-blocklists.sh` failed. The domain feed (about 100 MB) is
+  also larger than secure-proxy-manager's import cap, so the egress import
+  failed too. The flag still parses and prints a warning; `update-blocklists.sh`
+  and the egress feed import are no longer generated. Remove the flag from your
+  scripts, and remove the `update-blocklists.sh` timer if you installed one.
 
 `test/conformance/run.sh` runs the generated config in that build and checks
 each response against the Cloudflare semantics the case states. Clients send

@@ -50,9 +50,11 @@ func TestSSLBumpOptIn(t *testing.T) {
 	}
 }
 
-func TestBlocklistImport(t *testing.T) {
-	out := gen(ir.EgressPolicy{DefaultDeny: true, Blocklists: []ir.Blocklist{{Kind: "domain", URL: "https://x/list.txt"}}})
-	if !strings.Contains(out, `/api/blacklists/import`) || !strings.Contains(out, "https://x/list.txt") {
-		t.Error("blocklist feed not imported into egress")
+// The blacklists domain feed (about 100 MB) is larger than SPM's import cap
+// and its IP feed is not published, so the egress script imports no feed.
+func TestNoBlocklistImport(t *testing.T) {
+	out := gen(ir.EgressPolicy{DefaultDeny: true, Allow: []string{"api.example.com"}})
+	if strings.Contains(out, "/api/blacklists/import") {
+		t.Errorf("egress script imports a blocklist feed:\n%s", out)
 	}
 }
