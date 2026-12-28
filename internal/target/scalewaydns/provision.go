@@ -74,7 +74,8 @@ func (p *Provisioner) do(ctx context.Context, method, path string, body, out any
 	return resp.StatusCode, nil
 }
 
-// Provision creates (if needed) and fully reconciles the zone.
+// Provision creates the zone if needed and sets every rrset the plan carries.
+// It does not delete a record the plan no longer has.
 func (p *Provisioner) Provision(ctx context.Context, z ir.DNSZone) error {
 	// 1) Create the zone. An already-existing zone is not an error. Scaleway
 	// signals that with 409, and some paths word it in the body, so tolerate both.

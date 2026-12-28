@@ -79,10 +79,12 @@ workload needs it).
   `flareover provision --certmate-dns cloudflare`; re-issue with `powerdns` only
   after the NS have moved. The default is `powerdns` (the post-cutover steady
   state).
-- **CertMate shells out to `certbot`**: the container needs `certbot` **and**
-  the matching DNS plugin (`python3-certbot-dns-cloudflare`,
-  `…-dns-rfc2136` for PowerDNS) on `PATH`, or issuance fails with
-  `No such file or directory: 'certbot'` even though the API call was correct.
+- **CertMate shells out to `certbot`**: the container needs `certbot` on
+  `PATH` and the DNS plugin of the provider you pass with `--certmate-dns`
+  (`dns-cloudflare` for Cloudflare), or issuance fails even though the API
+  call was correct. PowerDNS needs no plugin: CertMate answers its DNS-01 with
+  its own hook through certbot's `manual` plugin. The pinned CertMate image
+  (v2.61.1) carries both, and `deploy-smoke.yml` checks them.
 - **CertMate's API bearer token must be 32–512 chars.** A shorter token is
   silently rejected on save and the instance falls back to **unauthenticated
   admin** (every request served as admin). Set a ≥32-char `API_BEARER_TOKEN`

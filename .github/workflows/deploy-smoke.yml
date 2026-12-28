@@ -220,11 +220,12 @@ jobs:
             sleep 2
           done
           [ "$code" = "200" ] || { echo "::error::CertMate /health returned $code"; exit 1; }
-          # Issuance against PowerDNS needs the RFC 2136 plugin on certbot's PATH.
-          plugins="$(docker compose exec -T certmate certbot plugins --text \
-            --config-dir /tmp/cb --work-dir /tmp/cb --logs-dir /tmp/cb 2>/dev/null)"
-          echo "$plugins" | grep -q '^\* dns-rfc2136$' \
-            || { echo "::error::certbot in the CertMate image has no dns-rfc2136 plugin"; exit 1; }
+          # CertMate answers PowerDNS DNS-01 with its own hook through certbot's
+          # manual plugin (no certbot-dns-powerdns, no RFC 2136). Both must be
+          # in the image. certbot plugins --text does not list "manual": read
+          # the entry points.
+          docker compose exec -T certmate sh -c 'test -f /app/modules/core/powerdns_dns_hook.py && python3 -c "import importlib.metadata as m, sys; sys.exit(0 if \"manual\" in {e.name for e in m.entry_points(group=\"certbot.plugins\")} else 1)"' \
+            || { echo "::error::the CertMate image lacks its PowerDNS DNS-01 hook or certbot's manual plugin"; exit 1; }
           for ep in /api/settings /api/certificates; do
             none=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000$ep)
             wrong=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer not-$CERTMATE_TOKEN" http://127.0.0.1:8000$ep)
@@ -233,7 +234,7 @@ jobs:
             [ "$none" = "401" ] && [ "$wrong" = "401" ] && [ "$right" = "200" ] \
               || { echo "::error::CertMate $ep does not enforce the token from .env"; exit 1; }
           done
-          echo "CertMate: health 200, dns-rfc2136 present, API refuses requests without the token"
+          echo "CertMate: health 200, PowerDNS hook and certbot manual plugin present, API refuses requests without the token"
 
       # The compose mounted the cert volume where CertMate never writes, so no
       # certificate reached Caddy, and CertMate's settings lived in the

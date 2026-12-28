@@ -3,7 +3,7 @@ title: "DNS Targets"
 description: "Move Cloudflare DNS to self-hosted PowerDNS or a managed provider (bunny.net, Scaleway, OVH, Gandi, Leaseweb, Route 53, Cloud DNS, Azure), with DNSSEC."
 ---
 
-Authoritative DNS is the one swappable part of the target stack: self-host it, or point `--dns` at a managed provider. The de-proxied records map deterministically either way (a shared BIND renderer serializes them), and every provisioner is **idempotent**: re-running converges with no duplicate records.
+Authoritative DNS is the one swappable part of the target stack: self-host it, or point `--dns` at a managed provider. The de-proxied records map deterministically either way (a shared BIND renderer serializes them), and re-running `provision` converges with no duplicate records. Two limits hold for every provider: a record removed from the snapshot is **not deleted** from the target (remove it by hand), and Leaseweb replaces each rrset by deleting it and creating it again, so for that moment the record is absent (a failed create puts the previous one back).
 
 All credentials come from the **environment**, never the command line.
 
@@ -91,11 +91,11 @@ flareover provision --snapshot zone.snapshot.json --decisions decisions.lock --d
 #    → prints the delegation nameservers; set them at your registrar, then let old TTLs expire.
 ```
 
-Re-running `provision` is the idempotency check: a correct adapter converges with no duplicate records.
+Re-running `provision` is the idempotency check: a correct adapter converges with no duplicate records. It does not remove records the snapshot no longer has.
 
 ## Notes
 
-- **The zone must already exist** with the provider. flareover manages *records*; it never auto-creates the zone (that stays an explicit operator step).
+- **The zone must already exist** with the managed providers (OVHcloud, Gandi, Leaseweb, Route 53, Cloud DNS, Azure): flareover manages their *records*. PowerDNS and Scaleway create the zone when it is absent.
 - **Record types** carried over: `A`, `AAAA`, `CNAME`, `NS`, `MX`, `SRV`, `TXT`, `CAA`. Any other type (`PTR`, `URI`, `HTTPS`, `SVCB`, `LOC`, …) is reported MANUAL and left out of the zone.
 - **Record encoding** is shared across the BIND-style providers: `TXT` values are quoted, `MX`/`SRV` priority is embedded, `CNAME`/`NS` targets are dotted. This is proven against each provider's documented API.
 - **DNSSEC** is automated only on PowerDNS today. On a managed provider the DNSSEC request is surfaced with instructions (enable it in the provider console, publish the DS at the registrar), never silently assumed.
