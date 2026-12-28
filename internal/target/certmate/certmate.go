@@ -18,10 +18,14 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/fabriziosalmi/flareover/internal/ir"
+	"github.com/fabriziosalmi/flareover/internal/safeio"
+	"os"
+	"path/filepath"
 )
 
 // apiError carries the HTTP status so callers can make idempotency decisions
@@ -157,10 +161,12 @@ func (c *Client) EnsureReady(ctx context.Context, domain string, timeout time.Du
 	}
 }
 
-// PlanCerts decides which certificates to request for a migration plan. It
-// prefers ONE wildcard cert per apex when the plan needs it (covering all
-// subdomains via DNS-01), plus the apex; otherwise a cert per site host. This is
-// exactly the split HTTP-01 gets wrong: wildcards must go through DNS-01.
+// PlanCerts decides which certificates to request for a migration plan: one
+// per distinct ir.Plan.CertName, so each request is exactly a directory the
+// Caddyfile reads. A zone that needs the wildcard gets ONE `*.<zone>` cert with
+// the apex as a SAN, covering the apex and every single-label subdomain; a
+// deeper host gets its own. Wildcards must go through DNS-01, which is why
+// every request is DNS-01.
 //
 // dnsProvider selects which authoritative DNS the DNS-01 challenge is written
 // to. It defaults to "powerdns" (the target), but during migration (before the
@@ -171,30 +177,42 @@ func PlanCerts(p ir.Plan, ca, accountID, dnsProvider string) []IssueRequest {
 	if dnsProvider == "" {
 		dnsProvider = "powerdns"
 	}
-	apex := p.Zone
-	wildcard := false
-	hosts := map[string]bool{}
-	for _, s := range p.Sites {
-		if strings.HasPrefix(s.Host, "*.") {
-			wildcard = true
-		} else {
-			hosts[s.Host] = true
-		}
-		if s.TLS.Wildcard {
-			wildcard = true
-		}
-	}
+	seen := map[string]bool{}
 	var out []IssueRequest
-	if wildcard {
-		// One DNS-01 wildcard cert covering the apex and every subdomain.
-		out = append(out, IssueRequest{
-			Domain: "*." + apex, SANs: []string{apex},
-			DNSProvider: dnsProvider, CA: ca, AccountID: accountID,
-		})
-		return out
+	for _, s := range p.Sites {
+		name := p.CertName(s.Host)
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		rq := IssueRequest{Domain: name, DNSProvider: dnsProvider, CA: ca, AccountID: accountID}
+		if name == "*."+p.Zone {
+			rq.SANs = []string{p.Zone}
+		}
+		out = append(out, rq)
 	}
-	for h := range hosts {
-		out = append(out, IssueRequest{Domain: h, DNSProvider: dnsProvider, CA: ca, AccountID: accountID})
-	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Domain < out[j].Domain })
 	return out
+}
+
+// WriteMaterial writes downloaded material as <dir>/<name>/fullchain.pem and
+// privkey.pem, the layout the Caddyfile reads (name is ir.Plan.CertName).
+// The key is 0600 and its directory 0700; both files are written atomically.
+// It refuses empty material, so a half-issued certificate never lands where
+// Caddy would load it.
+func WriteMaterial(dir, name string, m Material) error {
+	if strings.TrimSpace(m.FullchainPEM) == "" || strings.TrimSpace(m.PrivateKeyPEM) == "" {
+		return fmt.Errorf("certmate: %s: downloaded material has no certificate or no key", name)
+	}
+	d, err := safeio.SecureJoin(dir, name)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(d, 0o700); err != nil {
+		return err
+	}
+	if err := safeio.WriteFile(filepath.Join(d, "fullchain.pem"), []byte(m.FullchainPEM), 0o644); err != nil {
+		return err
+	}
+	return safeio.WriteFile(filepath.Join(d, "privkey.pem"), []byte(m.PrivateKeyPEM), 0o600)
 }

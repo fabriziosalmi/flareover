@@ -101,10 +101,14 @@ services:
       dockerfile: Dockerfile.caddy
     restart: unless-stopped
     depends_on: [certmate]
+    # The directory, not the file: `prepare` replaces the Caddyfile by rename,
+    # and a single-file bind mount keeps showing the old inode (measured), so
+    # neither a restart nor a reload would see the new config.
+    command: [caddy, run, --config, /etc/caddy/flareover/Caddyfile, --adapter, caddyfile]
     volumes:
-      - ${ARTIFACTS:-./out}/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${ARTIFACTS:-./out}/caddy:/etc/caddy/flareover:ro
       - ${ARTIFACTS:-./out}/caddy-waf:/etc/caddy/waf:ro
-      - certs:/etc/caddy/certs # CertMate writes here; Caddy reads
+      - certs:/etc/caddy/certs:ro # CertMate's certificate dir, read-only
       - caddy-data:/data
       - caddy-config:/config
     ports:
@@ -114,9 +118,10 @@ services:
     networks: [edge, internal]
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
-    # The only capability an edge proxy needs: bind 80/443. It stays root inside
-    # the container and writes only to volumes it owns.
-    cap_add: [NET_BIND_SERVICE]
+    # NET_BIND_SERVICE binds 80/443. DAC_READ_SEARCH lets root read the keys
+    # CertMate writes as its own user with mode 0600 (measured: without it Caddy
+    # gets "Permission denied" on privkey.pem); it grants read, never write.
+    cap_add: [NET_BIND_SERVICE, DAC_READ_SEARCH]
 
   certmate:
     # Pinned by digest: a tag can move, a digest cannot. deploy-smoke.yml proves
@@ -129,8 +134,10 @@ services:
       # Must be 32–512 chars; a shorter token is rejected.
       API_BEARER_TOKEN: ${CERTMATE_TOKEN:?set CERTMATE_TOKEN in .env}
     volumes:
-      - certs:/etc/caddy/certs # issues into the shared cert volume Caddy reads
-      - certmate-data:/data
+      # CertMate keeps certificates in /app/certificates/<name>/ and its
+      # settings in /app/data. Caddy reads the first through the same volume.
+      - certs:/app/certificates
+      - certmate-data:/app/data
     ports:
       - "127.0.0.1:8000:8000" # API: provision --certmate-url http://localhost:8000
     networks: [internal]

@@ -25,7 +25,7 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -234,6 +234,25 @@ jobs:
               || { echo "::error::CertMate $ep does not enforce the token from .env"; exit 1; }
           done
           echo "CertMate: health 200, dns-rfc2136 present, API refuses requests without the token"
+
+      # The compose mounted the cert volume where CertMate never writes, so no
+      # certificate reached Caddy, and CertMate's settings lived in the
+      # container layer. This proves the volume is CertMate's certificate dir,
+      # that Caddy (cap_drop ALL) can read a 0600 key CertMate wrote as its own
+      # user, and that certificates and settings survive a recreate.
+      - name: Certificates CertMate writes reach Caddy and survive a recreate
+        working-directory: deploy
+        run: |
+          set -a; . ./.env; set +a
+          docker compose exec -T certmate sh -c 'umask 077; mkdir -p /app/certificates/smoke.test && echo smoke-key > /app/certificates/smoke.test/privkey.pem && touch /app/data/.smoke'
+          docker compose up -d --force-recreate certmate
+          docker compose exec -T certmate sh -c 'test -f /app/certificates/smoke.test/privkey.pem && test -f /app/data/.smoke' \
+            || { echo "::error::CertMate's certificates or data did not survive a recreate"; exit 1; }
+          mkdir -p out/caddy out/caddy-waf && printf ':80 {\n\trespond ok\n}\n' > out/caddy/Caddyfile
+          key=$(docker compose run --rm --no-deps --entrypoint cat caddy /etc/caddy/certs/smoke.test/privkey.pem) \
+            || { echo "::error::Caddy cannot read the key CertMate wrote"; exit 1; }
+          [ "$key" = "smoke-key" ] || { echo "::error::Caddy read '$key', not the key CertMate wrote"; exit 1; }
+          echo "certs: CertMate's 0600 key is readable by Caddy at /etc/caddy/certs; certs and data persist"
 
       - name: Logs on failure
         if: failure()

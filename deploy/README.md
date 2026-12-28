@@ -57,8 +57,27 @@ flareover storage buckets.json --minio-endpoint http://127.0.0.1:3900 --out ./ou
 bash ./out/garage/provision.sh       # needs the AWS CLI v2 (`aws`) on PATH
 ```
 
-Caddy live-reloads the bind-mounted Caddyfile; re-run `prepare --out ./out` and it
-picks up the change.
+Caddy does not watch its Caddyfile. After re-running `prepare --out ./out`, reload it:
+
+```sh
+docker compose exec -T caddy caddy reload --config /etc/caddy/flareover/Caddyfile --adapter caddyfile --force
+```
+
+Certificates: CertMate writes them to the `certs` volume as `<name>/fullchain.pem`
+and `privkey.pem`, where `<name>` is the host, or `*.<zone>` when the zone uses
+the wildcard; Caddy reads the same volume at `/etc/caddy/certs`. Caddy loads them
+once, so a certificate CertMate renews is served only after a forced reload.
+[`flareover-caddy-reload.timer`](flareover-caddy-reload.timer) runs that reload daily:
+
+```sh
+sudo cp flareover-caddy-reload.service flareover-caddy-reload.timer /etc/systemd/system/
+sudo systemctl edit flareover-caddy-reload   # FLAREOVER_DEPLOY_DIR, if not /opt/flareover/deploy
+sudo systemctl enable --now flareover-caddy-reload.timer
+```
+
+An edge that does not share CertMate's volume gets its certificates with
+`provision --cert-out <dir>`, which writes the same `<name>/` layout to copy to
+`/etc/caddy/certs` on the edge.
 
 ## Gotchas
 

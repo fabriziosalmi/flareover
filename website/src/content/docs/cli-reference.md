@@ -100,6 +100,7 @@ Stand the target up via APIs (DNS zone + DNSSEC, CertMate DNS-01 certs).
 | `--certmate-url <url>` | CertMate API (auth: `CERTMATE_TOKEN` env) |
 | `--certmate-dns <provider>` | DNS provider CertMate solves DNS-01 against (pre-cutover, use the source) |
 | `--ca <name>` | `letsencrypt` \| `actalis` |
+| `--cert-out <dir>` | Also download each certificate to `<dir>/<name>/fullchain.pem` and `privkey.pem` (0600), the layout the Caddyfile reads, for an edge that does not share CertMate's volume |
 
 ### `present …`
 Parity gate: probe the live edge vs the staged edge (`--after-addr <host:port>`) and diff status / redirects / headers / body. **Exit `12`** on a HARD divergence.

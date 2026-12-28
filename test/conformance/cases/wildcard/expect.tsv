@@ -1,0 +1,3 @@
+# client	method	path	user-agent	extra header or curl options	repeat	status	why
+# One *.conform.test certificate (CertMate name and directory) serves the apex and www; deep.sub has its own.
+neutral	GET	/	Mozilla/5.0	-	1	200	the site answers over TLS with the certificate the Caddyfile names
