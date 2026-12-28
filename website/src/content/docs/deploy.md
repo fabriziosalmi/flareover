@@ -108,7 +108,9 @@ flareover prepare snap.json --decisions decisions.lock \
 #   → ./out/edge/cloud-init.yaml   (installs Caddy + WireGuard, writes the config)
 ```
 
-The cloud-init writes the Caddyfile, the caddy-waf `rules.json` and `ip_blacklist.txt` under `/etc/caddy/waf`, and `wg0.conf`. Two inputs cannot travel in user-data: the certificates (CertMate issues them; `provision --cert-out <dir>` downloads them in the `/etc/caddy/certs/<name>/` layout the Caddyfile reads) and the MaxMind GeoIP databases under `/etc/caddy/geoip` when the Caddyfile blocks by country or ASN. Until both are in place the last boot step does not start Caddy: it prints what is missing and fails, so `cloud-init status` reports an error. Copy them in, then run `caddy start --config /etc/caddy/Caddyfile --adapter caddyfile`. Caddy started this way does not come back after a reboot.
+The cloud-init writes the Caddyfile, the caddy-waf `rules.json` and `ip_blacklist.txt` under `/etc/caddy/waf`, and `wg0.conf`. Two inputs cannot travel in user-data: the certificates (CertMate issues them; `provision --cert-out <dir>` downloads them in the `/etc/caddy/certs/<name>/` layout the Caddyfile reads) and the MaxMind GeoIP databases under `/etc/caddy/geoip` when the Caddyfile blocks by country or ASN. Until both are in place the last boot step does not start Caddy: it prints what is missing and fails, so `cloud-init status` reports an error. Copy them in, then run `systemctl daemon-reload && systemctl enable --now caddy.service flareover-caddy-reload.timer`.
+
+Caddy runs under systemd as the `caddy` user, with `CAP_NET_BIND_SERVICE` and `CAP_DAC_READ_SEARCH` (to read the 0600 private keys), comes back after a reboot or a crash, and `flareover-caddy-reload.timer` forces a daily `caddy reload --force` so a renewed certificate is served. If you replace the built binary with one that carries file capabilities (`getcap /usr/local/bin/caddy` prints any), the ambient capabilities are dropped and Caddy cannot read the certificates: run `setcap -r` on it.
 
 > The cloud-init carries the mesh WireGuard **private key**, so treat `./out/` as a secret.
 
