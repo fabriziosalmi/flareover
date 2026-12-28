@@ -5,17 +5,17 @@
 }
 
 (waf) {
-	waf {
+	@waf_scope not remote_ip 203.0.113.24 203.0.113.23 203.0.113.22 203.0.113.21 203.0.113.20
+	waf @waf_scope {
 		rule_file /etc/caddy/waf/rules.json
 		rate_limit {
 			requests 20
 			window 10s
-			paths /login
+			paths ^/login$
 		}
-		block_asns 64512
-		block_countries GeoLite2-Country.mmdb CN
+		block_asns /etc/caddy/geoip/GeoLite2-ASN.mmdb 64512
+		block_countries /etc/caddy/geoip/GeoLite2-Country.mmdb CN
 		ip_blacklist_file /etc/caddy/waf/ip_blacklist.txt
-		ip_whitelist_file /etc/caddy/waf/ip_whitelist.txt
 	}
 }
 

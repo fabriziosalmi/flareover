@@ -10,7 +10,6 @@
 package plan
 
 import (
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -664,22 +663,15 @@ func buildWAF(s cf.Snapshot, opts Options) ir.WAFPolicy {
 						w.BlockASNs = append(w.BlockASNs, n)
 					}
 				default: // field
-					w.CustomRules = append(w.CustomRules, wafRuleFromMatch(rule, m))
-				}
-			}
-		case "http_ratelimit":
-			for _, rule := range rs.Rules {
-				rl := rule.RateLimit
-				if !rule.Enabled || rl == nil {
-					continue
-				}
-				if cfexpr.IsPerIPRateLimit(rl.Characteristics) {
-					w.RateLimits = append(w.RateLimits, ir.RateLimit{
-						Requests: rl.RequestsPerPeriod, Window: rl.Period, Path: ratelimitPath(rule.Expression),
-					})
+					if r, ok := wafRuleFromMatch(rule, m); ok {
+						w.CustomRules = append(w.CustomRules, r)
+					}
 				}
 			}
 		}
+	}
+	if blk, _ := cfexpr.RateLimits(RateLimitRules(s)); blk != nil {
+		w.RateLimits = []ir.RateLimit{{Requests: blk.Requests, Window: blk.Window, All: blk.All, Paths: blk.Paths}}
 	}
 	for _, m := range s.ManagedRules {
 		if m.Enabled && strings.Contains(strings.ToLower(m.Name), "owasp") {
@@ -708,12 +700,16 @@ func buildWAF(s cf.Snapshot, opts Options) ir.WAFPolicy {
 					w.BlockASNs = append(w.BlockASNs, n)
 				}
 			case "ip", "ip_range", "ip6":
-				w.BlockIPs = append(w.BlockIPs, r.Value)
+				if ip, ok := cfexpr.IPToken(r.Value); ok {
+					w.BlockIPs = append(w.BlockIPs, ip)
+				}
 			}
 			continue
 		}
 		if r.Mode == "whitelist" && (r.Target == "ip" || r.Target == "ip_range" || r.Target == "ip6") {
-			w.AllowIPs = append(w.AllowIPs, r.Value)
+			if ip, ok := cfexpr.IPToken(r.Value); ok {
+				w.AllowIPs = append(w.AllowIPs, ip)
+			}
 		}
 	}
 	// Zone User-Agent Blocking rules → caddy-waf rules matching HEADERS:User-Agent
@@ -736,7 +732,7 @@ func buildWAF(s cf.Snapshot, opts Options) ir.WAFPolicy {
 		}
 		w.CustomRules = append(w.CustomRules, ir.WAFRule{
 			Description: r.Description,
-			Pattern:     regexpQuote(r.UserAgent),
+			Pattern:     cfexpr.ExactPattern(r.UserAgent),
 			Targets:     []string{"HEADERS:User-Agent"},
 			Action:      "block",
 			Score:       10,
@@ -748,6 +744,7 @@ func buildWAF(s cf.Snapshot, opts Options) ir.WAFPolicy {
 	// emitted once.
 	w.BlockCountries = dedupStrings(w.BlockCountries)
 	w.BlockASNs = dedupInts(w.BlockASNs)
+	w.AllowIPs = dedupStrings(w.AllowIPs)
 	return w
 }
 
@@ -800,19 +797,23 @@ func isChallengeAction(a string) bool {
 	return a == "managed_challenge" || a == "challenge" || a == "js_challenge"
 }
 
-func wafRuleFromMatch(rule cf.Rule, m cfexpr.WAFMatch) ir.WAFRule {
+func wafRuleFromMatch(rule cf.Rule, m cfexpr.WAFMatch) (ir.WAFRule, bool) {
+	target, pattern, ok := cfexpr.WAFFieldRule(m)
+	if !ok {
+		return ir.WAFRule{}, false
+	}
 	action := "block"
 	if rule.Action == "log" {
 		action = "log"
 	}
 	return ir.WAFRule{
 		Description: rule.Description,
-		Pattern:     regexpQuote(m.Value),
-		Targets:     []string{wafTargetForField(m.Field)},
+		Pattern:     pattern,
+		Targets:     []string{target},
 		Action:      action,
 		Score:       10,
 		Sample:      m.Value,
-	}
+	}, true
 }
 
 // --- small helpers -----------------------------------------------------------
@@ -860,51 +861,26 @@ func pageRulePath(target string) string {
 }
 
 // fieldMatch parses `http.<field> eq|contains "<value>"`.
-var fieldMatch = regexp.MustCompile(`(?i)^(http\.[a-z_.]+)\s+(eq|contains)\s+"([^"]+)"$`)
-
-func parseFieldMatch(expr string) (field, value string, ok bool) {
-	m := fieldMatch.FindStringSubmatch(strings.TrimSpace(expr))
-	if m == nil {
-		return "", "", false
-	}
-	return m[1], m[3], true
-}
-
-func wafTargetForField(field string) string {
-	switch strings.ToLower(field) {
-	case "http.user_agent":
-		return "HEADERS:User-Agent"
-	case "http.request.uri.path":
-		return "URL"
-	case "http.request.uri":
-		return "URL"
-	case "http.referer":
-		return "HEADERS:Referer"
-	default:
-		return "HEADERS"
-	}
-}
-
-func ratelimitPath(expr string) string {
-	if _, value, ok := parseFieldMatch(expr); ok {
-		return value
-	}
-	return ""
-}
-
-func regexpQuote(s string) string {
-	// caddy-waf patterns are regexes; treat the Cloudflare literal as exact.
-	return "(?i)" + escapeRegex(s)
-}
-
-func escapeRegex(s string) string {
-	const special = `\.+*?()|[]{}^$`
-	var b strings.Builder
-	for _, r := range s {
-		if strings.ContainsRune(special, r) {
-			b.WriteByte('\\')
+// RateLimitRules lists the zone's enabled rate-limiting rules, in snapshot
+// order, in the shape cfexpr.RateLimits decides on. The classifier calls it too,
+// so both read the same rules in the same order.
+func RateLimitRules(s cf.Snapshot) []cfexpr.RateLimitRule {
+	var out []cfexpr.RateLimitRule
+	for _, rs := range s.Rulesets {
+		if rs.Phase != "http_ratelimit" {
+			continue
 		}
-		b.WriteRune(r)
+		for _, rule := range rs.Rules {
+			if !rule.Enabled || rule.RateLimit == nil {
+				continue
+			}
+			rl := rule.RateLimit
+			out = append(out, cfexpr.RateLimitRule{
+				Expression: rule.Expression, Action: rule.Action,
+				Requests: rl.RequestsPerPeriod, Period: rl.Period, Timeout: rl.MitigationTimeout,
+				Characteristics: rl.Characteristics,
+			})
+		}
 	}
-	return b.String()
+	return out
 }

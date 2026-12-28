@@ -16,13 +16,13 @@ Every element gets exactly one verdict. **AUTO** = a proven equivalent is genera
 | `cache` | `caddy` | PARTIAL: Cache rule → Caddy cache handler; behavior is approximate, review before relying on it. |
 | `cache` | `caddy` | PARTIAL: Page Rule edge cache TTL → Caddy cache handler (souin); TTL parity is approximate. |
 | `dns` | `powerdns` | Unproxied record copied verbatim into the authoritative PowerDNS zone. |
-| `ip-access` | `caddy-waf` | ASN block → caddy-waf block_asns. |
-| `ip-access` | `caddy-waf` | Country block → caddy-waf block_countries. |
-| `ip-access` | `caddy-waf` | IP/CIDR allowlist → caddy-waf ip_whitelist_file entry. |
+| `ip-access` | `caddy-waf` | IP/CIDR allowlist → the client skips the WAF entirely (a `not remote_ip` matcher), as a Cloudflare allow rule skips every security check. |
 | `ip-access` | `caddy-waf` | IP/CIDR block → caddy-waf ip_blacklist_file entry. |
+| `ip-access` | `caddy-waf` | PARTIAL: ASN block → caddy-waf block_asns, looked up in the MaxMind GeoLite2 ASN database the edge must provide (without it caddy-waf answers 403 to every request). Cloudflare uses its own routing data, so a recently moved prefix can resolve to a different ASN. |
+| `ip-access` | `caddy-waf` | PARTIAL: Country block → caddy-waf block_countries, looked up in the MaxMind GeoLite2 Country database the edge must provide (without it caddy-waf answers 403 to every request). Cloudflare uses its own geolocation, so an address near a border can resolve to a different country. |
 | `proto` | `caddy` | HTTP/3 → Caddy serves HTTP/3 (enabled by default). |
-| `ratelimit` | `caddy-waf` | Per-IP rate limit (20 req / 10s) → caddy-waf rate_limit. |
-| `ratelimit` | `caddy-waf` | Per-IP rate limit (20 req / 60s) → caddy-waf rate_limit. |
+| `ratelimit` | `caddy-waf` | Per-IP rate limit (20 req / 10s) on exactly that path → caddy-waf rate_limit, answering 429. Each edge node counts on its own. |
+| `ratelimit` | `caddy-waf` | Per-IP rate limit (20 req / 60s) on exactly that path → caddy-waf rate_limit, answering 429. Each edge node counts on its own. |
 | `redirect` | `caddy` | Always Use HTTPS → Caddy global HTTP→HTTPS redirect (built in). |
 | `redirect` | `caddy` | Dynamic redirect with a static target → Caddy redir to https://www.conformance.example. |
 | `redirect` | `caddy` | Dynamic redirect with a static target → Caddy redir to https://www.example.com. |
@@ -35,9 +35,9 @@ Every element gets exactly one verdict. **AUTO** = a proven equivalent is genera
 | `transform` | `caddy` | Global header transform → Caddy header directive (add/set/remove request or response headers). |
 | `transform` | `caddy` | Static URL rewrite → Caddy rewrite directive (matcher-guarded when path-scoped). |
 | `ua-block` | `caddy-waf` | User-Agent block → caddy-waf rule matching HEADERS:User-Agent. |
-| `waf-custom` | `caddy-waf` | ASN block (ip.geoip.asnum) → caddy-waf block_asns. |
-| `waf-custom` | `caddy-waf` | Country block (ip.geoip.country) → caddy-waf block_countries. |
-| `waf-custom` | `caddy-waf` | Single-field match → caddy-waf JSON rule (pattern + targets + action). |
+| `waf-custom` | `caddy-waf` | PARTIAL: ASN block → caddy-waf block_asns, looked up in the MaxMind GeoLite2 ASN database the edge must provide (without it caddy-waf answers 403 to every request). Cloudflare uses its own routing data, so a recently moved prefix can resolve to a different ASN. |
+| `waf-custom` | `caddy-waf` | PARTIAL: Country block → caddy-waf block_countries, looked up in the MaxMind GeoLite2 Country database the edge must provide (without it caddy-waf answers 403 to every request). Cloudflare uses its own geolocation, so an address near a border can resolve to a different country. |
+| `waf-custom` | `caddy-waf` | http.user_agent eq → caddy-waf rule on HEADERS:User-Agent, case-sensitive, matching the whole value. |
 | `waf-managed` | `caddy-waf` | PARTIAL: Cloudflare managed ruleset → caddy-waf OWASP CRS import. OWASP CRS is not byte-identical to Cloudflare's proprietary set; coverage is comparable, not equal. |
 
 ## ASK: one bounded yes/no, then AUTO
@@ -73,4 +73,4 @@ Two things have **no faithful deterministic mapping** and are excluded on purpos
 - **Geographic traffic steering**: routing users to different origins by region (a paid load-balancing feature, distinct from country *blocking*, which **is** supported).
 - **Cache-hit-ratio parity**: a self-hosted edge cache behaves differently from a global anycast one.
 
-One honest caveat on rate limiting: a per-IP limit maps AUTO, but the source enforces the threshold across its whole anycast edge, so several independent self-hosted edge nodes each count locally unless they share a counter, a distributed-systems limit, noted rather than faked.
+On rate limiting: caddy-waf has one `rate_limit` block per edge, so only per-IP rules that share one threshold and are zone-wide or on an exact path map. Each edge node counts on its own, as each Cloudflare data center does: Cloudflare has no global rate-limiting counter either.

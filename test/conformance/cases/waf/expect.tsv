@@ -1,0 +1,22 @@
+# client	method	path	user-agent	extra header	repeat	status	why (Cloudflare semantics)
+neutral	GET	/	Mozilla/5.0	-	1	200	no rule matches
+neutral	POST	/	Mozilla/5.0	-	1	403	http.request.method eq "POST" blocks the method
+neutral	GET	/	Mozilla/5.0	Referer: https://x.test/posts/	1	200	the method rule looks at the method, not at header text
+neutral	GET	/admin	Mozilla/5.0	-	1	403	http.request.uri.path eq "/admin"
+neutral	GET	/administrator	Mozilla/5.0	-	1	200	eq is a whole-value comparison
+neutral	GET	/api/admin-stats	Mozilla/5.0	-	1	200	eq is a whole-value comparison
+neutral	GET	/x?next=/admin	Mozilla/5.0	-	1	200	the path field does not include the query string
+neutral	GET	/ADMIN	Mozilla/5.0	-	1	200	eq is case-sensitive
+neutral	GET	/	badbot	-	1	403	http.user_agent eq "badbot"
+neutral	GET	/	BadBot	-	1	200	eq is case-sensitive
+neutral	GET	/	Mozilla badbot-compatible	-	1	200	eq is a whole-value comparison
+neutral	GET	/	Scanner/1.0	-	1	403	User Agent Blocking rule, documented as http.user_agent eq
+neutral	GET	/	Scanner/1.0 extra	-	1	200	User Agent Blocking matches the whole value
+cn	GET	/	Mozilla/5.0	-	1	403	IP Access Rule: block country CN (111.235.160.0/22 is CN in the GeoLite2 test data)
+asn	GET	/	Mozilla/5.0	-	1	403	IP Access Rule: block AS1221 (1.128.0.0/11 is AS1221 in the GeoLite2 ASN test data)
+blocked	GET	/	Mozilla/5.0	-	1	403	IP Access Rule: block ip 89.160.20.131
+allowed	POST	/	Mozilla/5.0	-	1	200	an allow rule exempts the client from every security check
+allowed	GET	/	badbot	-	1	200	an allow rule exempts the client from every security check
+ratelimit	GET	/login	Mozilla/5.0	-	3	200	3 requests per 60s per IP are allowed
+ratelimit	GET	/login	Mozilla/5.0	-	1	429	the 4th request in the window is rate limited
+ratelimit	GET	/login-help	Mozilla/5.0	-	4	200	the rule is scoped to exactly /login

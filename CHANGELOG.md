@@ -21,6 +21,61 @@ existing flag without a deprecation first.
   recreate the container: `docker compose up -d certmate`. Your `.env` does not
   change.
 
+### Fixed: the generated Caddyfile now runs in the Caddy it is written for
+
+Until now no test ran the generated Caddyfile in a real Caddy. Run in the
+pinned build (Caddy v2.11.9, caddy-waf v0.4.19, souin v1.7.10), it failed in
+these ways. Regenerate with `prepare` and redeploy the Caddyfile and
+`caddy-waf/`.
+
+- **A zone with an IP allowlist produced a Caddyfile Caddy refuses to start**
+  (`unrecognized directive: ip_whitelist_file`). Allowlisted addresses now skip
+  the WAF entirely through a `not remote_ip` matcher, which is what a Cloudflare
+  allow rule does ("excludes visitors from all security checks"). caddy-waf's
+  own whitelist only skipped the IP, country and ASN filters.
+  `caddy-waf/ip_whitelist.txt` is no longer generated.
+- **A country or ASN block made the WAF answer 403 to every request.**
+  caddy-waf takes the GeoLite2 database path as the first argument. flareover
+  passed a relative `GeoLite2-Country.mmdb` and no path at all to `block_asns`,
+  so the ASN was read as a path. caddy-waf logs "will be disabled" for a
+  missing database, but then blocks every request on the failed lookup. The
+  Caddyfile now names `/etc/caddy/geoip/GeoLite2-Country.mmdb` and
+  `/etc/caddy/geoip/GeoLite2-ASN.mmdb`, and the `prepare` note says the edge
+  must provide them. These blocks are now reported as PARTIAL, because MaxMind's
+  geolocation is not Cloudflare's.
+- **Custom firewall rules matched what Cloudflare does not.**
+  - `eq` was a case-insensitive substring test. It is now an exact,
+    case-sensitive match, and `contains` is case-sensitive.
+  - The path field was matched against the URL including the query string. It
+    is now matched against the path only.
+  - Method, host, cookie and query rules were matched against every request
+    header. They now use the caddy-waf target holding that value.
+  - A field with no such target is reported MANUAL instead of being emitted.
+  - User Agent Blocking rules match the whole user agent, as Cloudflare
+    documents them.
+- **Rate limits.**
+  - caddy-waf accepts a single `rate_limit` block, so two rules stopped Caddy
+    from starting.
+  - A rule scoped by anything but a path limited nothing.
+  - A `log` or challenge action became a block.
+  - Rules now map only when they share one threshold and are zone-wide (`true`)
+    or on an exact path. Anything else is MANUAL and says why.
+  - The answer to the former "fall back to a per-IP limit" question changed
+    nothing, so that question is gone.
+- **The edge cloud-init (`prepare --edge-provider`, `terraform/hetzner/`)
+  never had a Caddy.**
+  - It built the module `github.com/darkweak/souin/caddy`, which does not
+    exist, so `xcaddy build` failed on first boot.
+  - It now downloads Go 1.27.5 for the machine's architecture and checks
+    go.dev's sha256.
+  - It builds the same pinned versions as `deploy/Dockerfile.caddy`, which is
+    now pinned by digest.
+
+`test/conformance/run.sh` runs the generated config in that build and checks
+each response against the Cloudflare semantics the case states. Clients send
+from MaxMind test-data addresses, so country and ASN blocks are exercised. It
+runs in CI on every change to the generator.
+
 ## v0.5.1 — 2026-10-31
 
 ### Security

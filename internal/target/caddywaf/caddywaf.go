@@ -71,16 +71,12 @@ func (Generator) Generate(p ir.Plan) ([]target.Artifact, error) {
 	arts := []target.Artifact{{
 		Path: "caddy-waf/rules.json", Content: body, Mode: 0o644, Note: note,
 	}}
-	// IP deny/allow lists from zone IP Access Rules (one entry per line, the
-	// format caddy-waf's ip_blacklist_file / ip_whitelist_file expect).
+	// IP deny list from zone IP Access Rules (one entry per line, the format
+	// caddy-waf's ip_blacklist_file expects). Allow entries are not a file: the
+	// Caddyfile keeps those peers out of the WAF entirely (see the caddy package).
 	if len(p.WAF.BlockIPs) > 0 {
 		arts = append(arts, target.Artifact{
 			Path: "caddy-waf/ip_blacklist.txt", Content: ipList(p.WAF.BlockIPs), Mode: 0o644,
-		})
-	}
-	if len(p.WAF.AllowIPs) > 0 {
-		arts = append(arts, target.Artifact{
-			Path: "caddy-waf/ip_whitelist.txt", Content: ipList(p.WAF.AllowIPs), Mode: 0o644,
 		})
 	}
 	// External threat feeds → an update script (run on a timer) that refreshes the

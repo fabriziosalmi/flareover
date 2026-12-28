@@ -21,6 +21,15 @@ import (
 const (
 	certDir     = "/etc/caddy/certs"
 	wafRuleFile = "/etc/caddy/waf/rules.json"
+
+	// GeoCountryDB and GeoASNDB are where the generated Caddyfile expects the
+	// MaxMind GeoLite2 databases. caddy-waf takes the database path as the first
+	// argument of block_countries / block_asns. When the file is missing it logs
+	// "will be disabled" at startup but then answers 403 to every request (a
+	// lookup error is treated as a block), so the path is absolute and the
+	// prepare note names it.
+	GeoCountryDB = "/etc/caddy/geoip/GeoLite2-Country.mmdb"
+	GeoASNDB     = "/etc/caddy/geoip/GeoLite2-ASN.mmdb"
 )
 
 // Generator renders the Caddyfile.
@@ -55,8 +64,12 @@ func (Generator) Generate(p ir.Plan) ([]target.Artifact, error) {
 		b.WriteString("\n")
 	}
 
-	note := "Assumes a custom Caddy build: xcaddy build --with github.com/fabriziosalmi/caddy-waf" +
-		" --with github.com/darkweak/souin/plugins/caddy. Certs expected under " + certDir + "/<host>/."
+	note := "Assumes a custom Caddy build: xcaddy build " + XcaddyBuildArgs() +
+		". Certs expected under " + certDir + "/<host>/."
+	if dbs := geoDBs(p.WAF); len(dbs) > 0 {
+		note += " Needs the MaxMind GeoLite2 database(s) " + strings.Join(dbs, " and ") +
+			": without them caddy-waf answers 403 to every request."
+	}
 	return []target.Artifact{{
 		Path: "caddy/Caddyfile", Content: []byte(b.String()), Mode: 0o644, Note: note,
 	}}, nil
@@ -190,7 +203,16 @@ func renderReverseProxy(o ir.Origin, matcher string) string {
 func renderWAFSnippet(w ir.WAFPolicy) string {
 	var b strings.Builder
 	b.WriteString("(waf) {\n")
-	b.WriteString("\twaf {\n")
+	// A Cloudflare IP Access "allow" rule exempts the client from every security
+	// check, the WAF included. caddy-waf's own whitelist only exempts it from the
+	// IP, country and ASN filters (custom rules and the rate limiter still run),
+	// so the faithful equivalent is to not run the WAF at all for those peers.
+	if len(w.AllowIPs) > 0 {
+		fmt.Fprintf(&b, "\t@waf_scope not remote_ip %s\n", strings.Join(w.AllowIPs, " "))
+		b.WriteString("\twaf @waf_scope {\n")
+	} else {
+		b.WriteString("\twaf {\n")
+	}
 	fmt.Fprintf(&b, "\t\trule_file %s\n", wafRuleFile)
 	if w.ManagedOWASP {
 		b.WriteString("\t\tanomaly_threshold 5\n")
@@ -199,16 +221,18 @@ func renderWAFSnippet(w ir.WAFPolicy) string {
 		b.WriteString("\t\trate_limit {\n")
 		fmt.Fprintf(&b, "\t\t\trequests %d\n", rl.Requests)
 		fmt.Fprintf(&b, "\t\t\twindow %ds\n", rl.Window)
-		if rl.Path != "" {
-			fmt.Fprintf(&b, "\t\t\tpaths %s\n", rl.Path)
+		if rl.All {
+			b.WriteString("\t\t\tmatch_all_paths true\n")
+		} else {
+			fmt.Fprintf(&b, "\t\t\tpaths %s\n", strings.Join(rl.Paths, " "))
 		}
 		b.WriteString("\t\t}\n")
 	}
 	if len(w.BlockASNs) > 0 {
-		fmt.Fprintf(&b, "\t\tblock_asns %s\n", joinInts(w.BlockASNs))
+		fmt.Fprintf(&b, "\t\tblock_asns %s %s\n", GeoASNDB, joinInts(w.BlockASNs))
 	}
 	if len(w.BlockCountries) > 0 {
-		fmt.Fprintf(&b, "\t\tblock_countries GeoLite2-Country.mmdb %s\n", strings.Join(w.BlockCountries, " "))
+		fmt.Fprintf(&b, "\t\tblock_countries %s %s\n", GeoCountryDB, strings.Join(w.BlockCountries, " "))
 	}
 	// Consolidate IP/domain lists into one file each: local deny entries (from
 	// IP Access Rules) and external feeds merge into the same path, so caddy-waf
@@ -228,11 +252,21 @@ func renderWAFSnippet(w ir.WAFPolicy) string {
 	if hasDomainList {
 		b.WriteString("\t\tdns_blacklist_file /etc/caddy/waf/domains.txt\n")
 	}
-	if len(w.AllowIPs) > 0 {
-		b.WriteString("\t\tip_whitelist_file /etc/caddy/waf/ip_whitelist.txt\n")
-	}
 	b.WriteString("\t}\n}\n")
 	return b.String()
+}
+
+// geoDBs lists the GeoLite2 databases the WAF snippet references, in a stable
+// order, so the prepare note can name exactly what the edge needs.
+func geoDBs(w ir.WAFPolicy) []string {
+	var dbs []string
+	if len(w.BlockCountries) > 0 {
+		dbs = append(dbs, GeoCountryDB)
+	}
+	if len(w.BlockASNs) > 0 {
+		dbs = append(dbs, GeoASNDB)
+	}
+	return dbs
 }
 
 // --- helpers -----------------------------------------------------------------

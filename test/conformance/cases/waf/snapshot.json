@@ -1,0 +1,114 @@
+{
+ "schema_version": 2,
+ "zone": {
+  "id": "00000000000000000000000000c0f001",
+  "name": "conform.test",
+  "status": "active",
+  "name_servers": [
+   "ana.ns.cloudflare.com",
+   "bob.ns.cloudflare.com"
+  ]
+ },
+ "settings": {
+  "ssl": "full",
+  "always_use_https": "on",
+  "min_tls_version": "1.2",
+  "tls_1_3": "on",
+  "http3": "on",
+  "cache_level": "basic"
+ },
+ "dns_records": [
+  {
+   "type": "A",
+   "name": "www.conform.test",
+   "content": "192.0.2.80",
+   "ttl": 1,
+   "proxied": true
+  }
+ ],
+ "page_rules": [],
+ "rulesets": [
+  {
+   "id": "c1",
+   "name": "custom",
+   "phase": "http_request_firewall_custom",
+   "rules": [
+    {
+     "description": "block POST",
+     "expression": "http.request.method eq \"POST\"",
+     "action": "block",
+     "enabled": true
+    },
+    {
+     "description": "block admin",
+     "expression": "http.request.uri.path eq \"/admin\"",
+     "action": "block",
+     "enabled": true
+    },
+    {
+     "description": "block badbot",
+     "expression": "http.user_agent eq \"badbot\"",
+     "action": "block",
+     "enabled": true
+    }
+   ]
+  },
+  {
+   "id": "r1",
+   "name": "ratelimit",
+   "phase": "http_ratelimit",
+   "rules": [
+    {
+     "description": "login throttle",
+     "expression": "http.request.uri.path eq \"/login\"",
+     "action": "block",
+     "enabled": true,
+     "ratelimit": {
+      "characteristics": [
+       "ip.src",
+       "cf.colo.id"
+      ],
+      "period": 60,
+      "requests_per_period": 3,
+      "mitigation_timeout": 60
+     }
+    }
+   ]
+  }
+ ],
+ "managed_rulesets": [],
+ "certificates": [],
+ "workers": [],
+ "r2_buckets": [],
+ "ip_access_rules": [
+  {
+   "mode": "block",
+   "target": "country",
+   "value": "CN"
+  },
+  {
+   "mode": "block",
+   "target": "asn",
+   "value": "AS1221"
+  },
+  {
+   "mode": "block",
+   "target": "ip",
+   "value": "89.160.20.131"
+  },
+  {
+   "mode": "whitelist",
+   "target": "ip",
+   "value": "89.160.20.132"
+  }
+ ],
+ "ua_rules": [
+  {
+   "mode": "block",
+   "user_agent": "Scanner/1.0",
+   "description": "block scanner"
+  }
+ ],
+ "snippets": [],
+ "email_routing": null
+}

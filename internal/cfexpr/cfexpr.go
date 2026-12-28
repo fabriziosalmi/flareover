@@ -10,7 +10,10 @@
 package cfexpr
 
 import (
+	"fmt"
+	"net/netip"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -317,4 +320,174 @@ func RedirectStatus(params map[string]any) int {
 		return v
 	}
 	return 302
+}
+
+// IPToken validates a Cloudflare IP Access Rule value (an address or a CIDR,
+// IPv4 or IPv6) and returns it in canonical form. It is the single predicate
+// the classifier and the plan builder share for IP entries: a value that is
+// not an address or a prefix is never written into the Caddyfile (where it
+// would be a raw token) and never reported AUTO.
+func IPToken(v string) (string, bool) {
+	v = strings.TrimSpace(v)
+	if p, err := netip.ParsePrefix(v); err == nil {
+		return p.Masked().String(), true
+	}
+	if a, err := netip.ParseAddr(v); err == nil && a.Zone() == "" {
+		return a.String(), true
+	}
+	return "", false
+}
+
+// wafTargets maps a Cloudflare request field to the caddy-waf target whose
+// extracted value is the same string. A field that is not here has no faithful
+// target: matching it against, say, every request header would block requests
+// Cloudflare lets through and let through requests it blocks.
+var wafTargets = map[string]string{
+	"http.user_agent":        "HEADERS:User-Agent",
+	"http.referer":           "HEADERS:Referer",
+	"http.cookie":            "HEADERS:Cookie",
+	"http.x_forwarded_for":   "HEADERS:X-Forwarded-For",
+	"http.host":              "HOST",
+	"http.request.method":    "METHOD",
+	"http.request.uri.path":  "PATH",
+	"http.request.uri":       "URI",
+	"http.request.uri.query": "ARGS",
+}
+
+// WAFFieldRule is the single predicate the classifier and the plan builder use
+// for a single-field firewall match: it returns the caddy-waf target and the
+// regular expression that reproduce Cloudflare's operator, or ok=false when the
+// match cannot be reproduced. Cloudflare's `eq` is an exact, case-sensitive
+// comparison and `contains` a case-sensitive substring test, so the pattern is
+// anchored for `eq` and never case-folded. A value carrying a backslash is
+// refused: Cloudflare reads it as an escape, and guessing which one would be
+// guessing.
+func WAFFieldRule(m WAFMatch) (target, pattern string, ok bool) {
+	if m.Kind != "field" || strings.ContainsRune(m.Value, '\\') {
+		return "", "", false
+	}
+	target, ok = wafTargets[strings.ToLower(m.Field)]
+	if !ok {
+		return "", "", false
+	}
+	switch strings.ToLower(m.Op) {
+	case "eq":
+		return target, "^" + regexp.QuoteMeta(m.Value) + "$", true
+	case "contains":
+		return target, regexp.QuoteMeta(m.Value), true
+	}
+	return "", "", false
+}
+
+// ExactPattern is the caddy-waf pattern for a literal that must equal the whole
+// value, case-sensitively: what a Cloudflare User Agent Blocking rule does (its
+// documented equivalent is `http.user_agent eq "<value>"`).
+func ExactPattern(v string) string { return "^" + regexp.QuoteMeta(v) + "$" }
+
+// RateLimitRule is the part of a Cloudflare rate-limiting rule that decides
+// whether caddy-waf can reproduce it.
+type RateLimitRule struct {
+	Expression      string
+	Action          string
+	Requests        int
+	Period          int // seconds
+	Timeout         int // mitigation_timeout, seconds (0 = not set)
+	Characteristics []string
+}
+
+// RateLimitVerdict is what the classifier reports for one rule.
+type RateLimitVerdict struct {
+	Emitted bool   // the rule is part of the generated rate_limit block
+	Partial bool   // emitted, but with a stated difference
+	Why     string // the rationale shown to the operator
+}
+
+// RateLimitBlock is the single caddy-waf rate_limit block a zone can have.
+type RateLimitBlock struct {
+	Requests int
+	Window   int // seconds
+	All      bool
+	Paths    []string // anchored regexes, one per Cloudflare rule
+}
+
+var rlPathEq = regexp.MustCompile(`(?i)^\s*http\.request\.uri\.path\s+eq\s+"([^"]+)"\s*$`)
+
+// RateLimits is the single predicate the classifier and the plan builder use
+// for a zone's rate-limiting rules. caddy-waf accepts exactly one rate_limit
+// block per edge (a second one is a startup error), counts per client IP and,
+// with paths, per IP and exact path; with neither paths nor match_all_paths it
+// limits nothing. So a zone's rules are reproduced only when every mappable
+// rule shares one threshold and is either the zone-wide `true` (one rule) or an
+// exact path (`http.request.uri.path eq`). Anything else is not emitted and
+// says why. The verdicts are aligned with rules.
+func RateLimits(rules []RateLimitRule) (*RateLimitBlock, []RateLimitVerdict) {
+	verdicts := make([]RateLimitVerdict, len(rules))
+	type cand struct {
+		i    int
+		all  bool
+		path string
+	}
+	var cands []cand
+	for i, r := range rules {
+		switch {
+		case !IsPerIPRateLimit(r.Characteristics):
+			verdicts[i].Why = fmt.Sprintf("Rate limit counted by %s: caddy-waf counts by client IP only, so this key cannot be reproduced; set it up by hand.", strings.Join(r.Characteristics, "+"))
+			continue
+		case r.Action != "block":
+			verdicts[i].Why = fmt.Sprintf("Rate limit action %q: caddy-waf can only block (429) when the limit is exceeded, not log or challenge; set it up by hand.", r.Action)
+			continue
+		case r.Requests <= 0 || r.Period <= 0:
+			verdicts[i].Why = "Rate limit without a positive threshold and period: nothing to reproduce."
+			continue
+		}
+		expr := strings.TrimSpace(r.Expression)
+		if expr == "true" {
+			cands = append(cands, cand{i: i, all: true})
+			continue
+		}
+		if m := rlPathEq.FindStringSubmatch(expr); m != nil && safePathToken.MatchString(m[1]) {
+			cands = append(cands, cand{i: i, path: "^" + regexp.QuoteMeta(m[1]) + "$"})
+			continue
+		}
+		verdicts[i].Why = "Rate limit scoped by an expression other than `true` or an exact path (`http.request.uri.path eq`): caddy-waf counts per exact path, so a prefix, host or compound scope would count differently; set it up by hand."
+	}
+	if len(cands) == 0 {
+		return nil, verdicts
+	}
+	first := rules[cands[0].i]
+	consistent := true
+	allCount := 0
+	for _, c := range cands {
+		r := rules[c.i]
+		if r.Requests != first.Requests || r.Period != first.Period {
+			consistent = false
+		}
+		if c.all {
+			allCount++
+		}
+	}
+	if !consistent || (allCount > 0 && len(cands) > 1) {
+		for _, c := range cands {
+			verdicts[c.i].Why = "The zone has several rate-limiting rules with different thresholds or scopes, and caddy-waf enforces a single rate_limit block per edge: none of them is carried over; set them up by hand."
+		}
+		return nil, verdicts
+	}
+	blk := &RateLimitBlock{Requests: first.Requests, Window: first.Period, All: allCount == 1}
+	for _, c := range cands {
+		r := rules[c.i]
+		v := &verdicts[c.i]
+		v.Emitted = true
+		scope := "every path"
+		if !c.all {
+			blk.Paths = append(blk.Paths, c.path)
+			scope = "exactly that path"
+		}
+		v.Why = fmt.Sprintf("Per-IP rate limit (%d req / %ds) on %s → caddy-waf rate_limit, answering 429. Each edge node counts on its own.", r.Requests, r.Period, scope)
+		if r.Timeout > 0 && r.Timeout != r.Period {
+			v.Partial = true
+			v.Why += fmt.Sprintf(" Cloudflare keeps blocking for %ds after the limit is hit; caddy-waf blocks only until the %ds window rolls over.", r.Timeout, r.Period)
+		}
+	}
+	sort.Strings(blk.Paths)
+	return blk, verdicts
 }
