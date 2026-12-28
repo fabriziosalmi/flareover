@@ -91,7 +91,10 @@ say "building flareover"
 
 mkdir -p "$work/geoip"
 fetch() { # name sha
-	curl -fsSL -o "$work/geoip/$1.tmp" "https://raw.githubusercontent.com/maxmind/MaxMind-DB/$maxmind_commit/test-data/$1-Test.mmdb"
+	# --retry: raw.githubusercontent.com answered 503 once on main (ef7e81c),
+	# and the suite failed before any case ran. curl retries a 5xx, 408, 429
+	# and timeouts, not a 404; the checksum below still decides.
+	curl -fsSL --retry 4 --retry-delay 2 -o "$work/geoip/$1.tmp" "https://raw.githubusercontent.com/maxmind/MaxMind-DB/$maxmind_commit/test-data/$1-Test.mmdb"
 	got=$( (sha256sum "$work/geoip/$1.tmp" 2>/dev/null || shasum -a 256 "$work/geoip/$1.tmp") | cut -d' ' -f1)
 	[ "$got" = "$2" ] || { say "checksum mismatch for $1: $got"; exit 1; }
 	mv "$work/geoip/$1.tmp" "$work/geoip/$1.mmdb"
