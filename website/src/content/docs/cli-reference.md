@@ -77,7 +77,7 @@ Generate the target-stack artifacts (Caddyfile, caddy-waf rules, PowerDNS zone, 
 | `--egress-deny` | Outbound shield (secure-proxy-manager): deny egress by default |
 | `--egress-allow a,b` | Destinations the shield allows: IP addresses, CIDRs or domain names (no wildcard); anything else is exit `2` |
 | `--egress-ssl-bump` | TLS inspection in the shield: installs a MITM CA on clients, a legal and privacy decision |
-| `--validate` | Prove the generated Caddyfile + zone parse (`caddy validate`) |
+| `--validate` | Parse the generated Caddyfile with `caddy adapt` and lint the zone. Needs the caddy-waf build of Caddy on `PATH`; a stock Caddy cannot parse the `waf` directive, so the Caddyfile check is reported as skipped. Certificates and GeoIP databases are not loaded |
 | `--mesh-edge [name=]<host:port>` | WireGuard tunnel to keep an existing origin unchanged; repeat for an HA edge front |
 | `--edge-provider <key>` | Emit a cloud-init to boot each edge on that provider (requires `--mesh-edge`) |
 | `--rotate-mesh-keys` | Mint **new** WireGuard keys instead of reusing the ones already under `<out>/mesh`. See below. |

@@ -27,7 +27,9 @@ Check its rationale in `assess`: flareover names *why*. Common cases: a compound
 Make sure `--decisions decisions.lock` points at the file you actually answered, and that the answer key matches. Re-run `resolve` to regenerate the lock. Unanswered questions are intentionally not generated.
 
 ### `prepare --validate` fails
-The generated Caddyfile or zone didn't parse. This usually means `caddy` isn't on `PATH` (validation shells out to it): install the Caddy binary, or drop `--validate` to skip the parse check. If Caddy *is* installed and it still fails, that's a bug worth reporting with the generated `out/caddy/Caddyfile`.
+The generated Caddyfile or zone did not parse, and the output shows the parser's message. The Caddyfile is parsed by `caddy adapt`, on a copy whose `/etc/caddy/` paths point into a temporary folder, so a missing certificate or GeoIP database on the machine running `prepare` does not fail it. That is a bug worth reporting with the generated `out/caddy/Caddyfile`.
+
+A `skipped` line is not a failure: there is no `caddy` on `PATH`, or it is a build without the caddy-waf module, which cannot parse the `waf` directive. Run `prepare --validate` where the caddy-waf build is installed (the edge, or the image from `deploy/`) to check the Caddyfile.
 
 ## Provisioning
 
