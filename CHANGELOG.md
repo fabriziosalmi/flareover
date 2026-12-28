@@ -72,6 +72,15 @@ lacked the provision, present, execute, storage, resolve and egress flags,
 and still offered the retired `--dns hetzner`. A test reads the parsers and
 fails on a flag the help does not list.
 
+### `resolve` exits 11 while a question is still open
+
+- `resolve --defaults` exited 0 with the origins of the proxied hosts still
+  unanswered, so `resolve && provision` went on to a refusal. It now writes
+  the lock as before, lists every open question and exits 11, like
+  `prepare`. Measured on the example snapshot: 4 resolved, 2 open, exit 11
+  (was 0). A script that treats any non-zero exit from `resolve` as an error
+  now stops there; answer the origins in the lock first.
+
 ### `prepare --validate` parses the Caddyfile instead of failing it
 
 - With the caddy-waf build on `PATH`, `--validate` ran `caddy validate`, which
