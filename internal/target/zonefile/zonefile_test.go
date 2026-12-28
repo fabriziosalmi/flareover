@@ -4,6 +4,7 @@
 package zonefile
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/fabriziosalmi/flareover/internal/ir"
@@ -47,5 +48,36 @@ func TestRecordNameApex(t *testing.T) {
 	}
 	if RecordName("example.com.", "www.example.com") != "www" {
 		t.Error("subdomain should be relative to origin")
+	}
+}
+
+// Cloudflare stores new TXT content quoted ("v=spf1 -all") and older records
+// may hold the bare text. Both must give the same record. Quoting the quoted
+// form again put the quotes inside the value, which broke SPF, DKIM and DMARC
+// on every target.
+func TestTXTContent(t *testing.T) {
+	long := strings.Repeat("k", 300)
+	cases := []struct {
+		content, rdata, api string
+	}{
+		{`"v=spf1 -all"`, `"v=spf1 -all"`, `v=spf1 -all`},
+		{`v=spf1 -all`, `"v=spf1 -all"`, `v=spf1 -all`},
+		{`"v=DKIM1; k=rsa; " "p=MIGf"`, `"v=DKIM1; k=rsa; " "p=MIGf"`, `v=DKIM1; k=rsa; p=MIGf`},
+		{`"say \"hi\" \\ ok"`, `"say \"hi\" \\ ok"`, `say "hi" \ ok`},
+		{`"caff\195\168"`, `"caff\195\168"`, "caffè"},
+		{"caffè", `"caff\195\168"`, "caffè"},
+		{long, `"` + long[:255] + `" "` + long[255:] + `"`, long},
+		{`"` + long + `"`, `"` + long[:255] + `" "` + long[255:] + `"`, long},
+		{`"unterminated`, `"\"unterminated"`, `"unterminated`},
+		{`""`, `""`, ``},
+	}
+	for _, c := range cases {
+		r := ir.DNSRecord{Type: "TXT", Name: "example.com", Content: c.content}
+		if got := RData(r); got != c.rdata {
+			t.Errorf("RData(%q) = %s, want %s", c.content, got, c.rdata)
+		}
+		if got := APIValue(r); got != c.api {
+			t.Errorf("APIValue(%q) = %q, want %q", c.content, got, c.api)
+		}
 	}
 }
