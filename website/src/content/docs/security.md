@@ -59,4 +59,4 @@ Keep `out/` and `decisions.lock` out of public version control. The repository's
 
 ## Certificates
 
-CertMate issues real, publicly-trusted certificates via **DNS-01** (wildcard-capable), from **Let's Encrypt** or **Actalis** (an EU CA) with `--ca actalis`. Pre-cutover, solve DNS-01 against the **source** DNS (`--certmate-dns <provider>`), since the NS haven't moved yet.
+CertMate issues real, publicly-trusted certificates via **DNS-01**, from **Let's Encrypt** or **Actalis** (an EU CA) with `--ca actalis`. Actalis issues no wildcard over ACME ("ACME cannot currently be purchased for Wildcard DV SSL Certificates", [Actalis FAQ](https://guide.actalis.com/faq/SSL/ACME)), so with `--ca actalis` every host gets its own certificate, and a zone with a proxied `*.<zone>` host is refused (exit 2): it needs `--ca letsencrypt`. Actalis also needs its EAB key id and HMAC on the CertMate CA account; `flareover doctor --ca actalis` checks both before you provision. Pre-cutover, solve DNS-01 against the **source** DNS (`--certmate-dns <provider>`), since the NS haven't moved yet.

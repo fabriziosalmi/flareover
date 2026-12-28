@@ -22,6 +22,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -128,7 +129,7 @@ GUARD FLAGS
 PREPARE FLAGS
   --decisions <file>   JSON map of ASK question id -> answer (decisions.lock)
   --edge-ip <ip>       public IP of the new Caddy edge (proxied records repoint here)
-  --ca <name>          default cert CA: letsencrypt (default) | actalis
+  --ca <name>          default cert CA: letsencrypt (default) | actalis (no wildcard: one cert per host)
   --origin-ca <path>   PEM CA Caddy trusts to verify the origin when SSL was
                        Full (strict) and you answered origin-verify=verify with a
                        private replacement origin cert (→ tls_trusted_ca_certs).
@@ -988,6 +989,7 @@ func cmdProvision(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return exitUsage
 	}
+	ca = strings.ToLower(strings.TrimSpace(ca))
 	if err := checkCA("provision", ca); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return exitUsage
@@ -1000,7 +1002,7 @@ func cmdProvision(args []string) int {
 	built, err := plan.Build(snap, plan.Options{Decisions: decisions, CA: ca, OriginCA: originCA, EdgeIP: edgeIP})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "flareover provision: %v\n", err)
-		return 1
+		return buildExit(err)
 	}
 
 	pr := render.NewProgress(os.Stdout, []string{"DNS zone", "Certificates (DNS-01)"},
@@ -1338,6 +1340,7 @@ func cmdPrepare(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return exitUsage
 	}
+	ca = strings.ToLower(strings.TrimSpace(ca))
 	if err := checkCA("prepare", ca); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return exitUsage
@@ -1392,7 +1395,7 @@ func cmdPrepare(args []string) int {
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "flareover prepare: %v\n", err)
-		return 1
+		return buildExit(err)
 	}
 	arts, err := profile.Generate(built)
 	if err != nil {
@@ -1893,6 +1896,16 @@ func took(start time.Time) string {
 // issuance time — the point furthest from the mistake and hardest to attribute
 // to it — for a flag whose usage text already names its two values.
 var knownCAs = map[string]bool{"": true, "letsencrypt": true, "actalis": true}
+
+// buildExit is the exit code for a plan.Build error: a CA that cannot issue
+// the plan's certificates is a flag the operator chose (2); anything else is
+// a runtime error (1).
+func buildExit(err error) int {
+	if errors.Is(err, plan.ErrCANoWildcard) {
+		return exitUsage
+	}
+	return 1
+}
 
 func checkCA(verb, v string) error {
 	if !knownCAs[strings.ToLower(strings.TrimSpace(v))] {

@@ -26,7 +26,7 @@ func TestGoldenConformance(t *testing.T) {
 	snap := readSnapshot(t, "../../testdata/fixtures/conformance.snapshot.json")
 	decisions := readDecisions(t, "../../testdata/fixtures/conformance.decisions.json")
 
-	p, err := plan.Build(snap, plan.Options{EdgeIP: "203.0.113.1", CA: "actalis", Decisions: decisions})
+	p, err := plan.Build(snap, plan.Options{EdgeIP: "203.0.113.1", CA: "letsencrypt", Decisions: decisions})
 	if err != nil {
 		t.Fatal(err)
 	}
