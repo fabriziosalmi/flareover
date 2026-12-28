@@ -4,7 +4,7 @@
 // Package caddy renders an ir.Plan into a Caddyfile for the default flareover
 // stack profile (Caddy + caddy-waf). The output assumes a custom Caddy build
 // (xcaddy with the caddy-waf and souin modules; souin is there for caching
-// configured by hand, flareover generates none) and certificates delivered by CertMate to /etc/caddy/certs/<host>/. Generation is a pure
+// configured by hand, flareover generates none) and certificates delivered by CertMate to /etc/caddy/certs/<name>/ (ir.Plan.CertName). Generation is a pure
 // function of the plan.
 package caddy
 
@@ -58,12 +58,12 @@ func (Generator) Generate(p ir.Plan) ([]target.Artifact, error) {
 	}
 
 	for _, site := range p.Sites {
-		b.WriteString(renderSite(site, p.WAF))
+		b.WriteString(renderSite(site, p.WAF, p.CertName(site.Host)))
 		b.WriteString("\n")
 	}
 
 	note := "Assumes a custom Caddy build: xcaddy build " + XcaddyBuildArgs() +
-		". Certs expected under " + certDir + "/<host>/."
+		". Certs expected under " + certDir + "/<name>/ (the CertMate certificate name: the host, or *.<zone> for the zone wildcard)."
 	if dbs := geoDBs(p.WAF); len(dbs) > 0 {
 		note += " Needs the MaxMind GeoLite2 database(s) " + strings.Join(dbs, " and ") +
 			": without them caddy-waf answers 403 to every request."
@@ -73,12 +73,13 @@ func (Generator) Generate(p ir.Plan) ([]target.Artifact, error) {
 	}}, nil
 }
 
-func renderSite(s ir.Site, waf ir.WAFPolicy) string {
+func renderSite(s ir.Site, waf ir.WAFPolicy, cert string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s {\n", s.Host)
 
 	// TLS: CertMate-delivered material, with an optional protocol floor.
-	fmt.Fprintf(&b, "\ttls %s/%s/fullchain.pem %s/%s/privkey.pem", certDir, s.Host, certDir, s.Host)
+	// cert is ir.Plan.CertName(s.Host): the directory CertMate issues into.
+	fmt.Fprintf(&b, "\ttls %s/%s/fullchain.pem %s/%s/privkey.pem", certDir, cert, certDir, cert)
 	if v := caddyTLSProtocol(s.TLS.MinVersion); v != "" {
 		fmt.Fprintf(&b, " {\n\t\tprotocols %s\n\t}", v)
 	}

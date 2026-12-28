@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/fabriziosalmi/flareover/internal/ir"
+	"github.com/fabriziosalmi/flareover/internal/target/caddy"
+	"regexp"
 )
 
 func TestIssueSendsDNS01AndCA(t *testing.T) {
@@ -154,5 +156,60 @@ func TestPlanCertsPerHostWithoutWildcard(t *testing.T) {
 	certs := PlanCerts(p, "letsencrypt", "", "")
 	if len(certs) != 2 {
 		t.Fatalf("no wildcard → per-host certs, got %d", len(certs))
+	}
+}
+
+// Every certificate path the Caddyfile opens must be a certificate CertMate is
+// asked for, and nothing else. Before, a wildcard zone requested only
+// `*.<zone>` while each site read /etc/caddy/certs/<host>/, so no site had a
+// certificate. A host two labels deep is not covered by the wildcard (RFC 6125)
+// and must get its own.
+func TestEveryCaddyCertPathIsACertRequest(t *testing.T) {
+	site := func(h string) ir.Site {
+		return ir.Site{Host: h, Origin: ir.Origin{Upstreams: []string{"192.0.2.1:443"}, Scheme: "https"}}
+	}
+	for _, tc := range []struct {
+		name  string
+		sites []ir.Site
+		want  []string
+	}{
+		{"wildcard zone", []ir.Site{site("example.com"), site("*.example.com"), site("www.example.com"), site("a.b.example.com")},
+			[]string{"*.example.com", "a.b.example.com"}},
+		{"no wildcard", []ir.Site{site("example.com"), site("www.example.com")},
+			[]string{"example.com", "www.example.com"}},
+		{"wildcard below a subdomain", []ir.Site{site("*.dev.example.com"), site("www.example.com")},
+			[]string{"*.dev.example.com", "www.example.com"}},
+	} {
+		p := ir.Plan{Zone: "example.com", Sites: tc.sites}
+		var got []string
+		for _, r := range PlanCerts(p, "letsencrypt", "", "") {
+			got = append(got, r.Domain)
+		}
+		if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+			t.Errorf("%s: requested %v, want %v", tc.name, got, tc.want)
+		}
+		arts, err := caddy.Generator{}.Generate(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		requested := map[string]bool{}
+		for _, d := range got {
+			requested[d] = true
+		}
+		var cfile string
+		for _, a := range arts {
+			if strings.HasSuffix(a.Path, "Caddyfile") {
+				cfile = string(a.Content)
+			}
+		}
+		paths := regexp.MustCompile(`/etc/caddy/certs/([^/]+)/`).FindAllStringSubmatch(cfile, -1)
+		if len(paths) == 0 {
+			t.Fatalf("%s: no certificate path in the Caddyfile", tc.name)
+		}
+		for _, m := range paths {
+			if !requested[m[1]] {
+				t.Errorf("%s: Caddyfile reads %s, which is never requested (%v)", tc.name, m[1], got)
+			}
+		}
 	}
 }

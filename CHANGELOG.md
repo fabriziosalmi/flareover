@@ -30,6 +30,57 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### Fixed: issued certificates reach Caddy and stay current
+
+No certificate CertMate issued was ever served:
+
+- **The `deploy/` compose mounted the shared volume where CertMate never
+  writes.** CertMate keeps certificates in `/app/certificates` and its settings
+  in `/app/data`; the compose mounted `/etc/caddy/certs` and `/data`. The
+  volume stayed empty, and CertMate's settings lived in the container layer and
+  were lost on every recreate.
+- **Caddy could not read the keys.** CertMate writes `privkey.pem` as its own
+  user with mode 0600, and Caddy ran with `cap_drop: [ALL]` plus
+  `NET_BIND_SERVICE` only. Measured: "Permission denied". Caddy now also has
+  `DAC_READ_SEARCH`, which grants read access only.
+- **A wildcard zone asked for one certificate and read another.** CertMate was
+  asked for `*.<zone>` while every site read `/etc/caddy/certs/<host>/`. One
+  rule now names the certificate for both. The Caddyfile reads `*.<zone>/` for
+  the apex and single-label hosts, and a host two labels deep gets its own
+  certificate, because a wildcard covers one label.
+- **A renewed certificate was not served.** Caddy loads a certificate file
+  once. Measured: after the files were replaced, Caddy kept the old serial
+  until `caddy reload --force`. `deploy/flareover-caddy-reload.timer` forces
+  that reload daily.
+- **A regenerated Caddyfile was not seen.** The compose bind-mounted the
+  Caddyfile as a single file. `prepare` replaces it by rename, and such a mount
+  keeps showing the old file. The compose now mounts the directory at
+  `/etc/caddy/flareover`. The README no longer claims Caddy live-reloads.
+- **`provision --cert-out <dir>`** (new) downloads each certificate to
+  `<dir>/<name>/`, the layout the Caddyfile reads, for an edge that does not
+  share CertMate's volume.
+
+Upgrading a running `deploy/` stack: before recreating CertMate, copy out what
+it holds, because those paths were never on a volume:
+
+```sh
+docker compose cp certmate:/app/certificates ./certmate-certificates
+docker compose cp certmate:/app/data ./certmate-data
+```
+
+Then pull and run `docker compose up -d`. Copy both back and give them back to
+CertMate's user, because `docker compose cp` keeps your host user as the owner
+and CertMate then cannot read them:
+
+```sh
+docker compose cp ./certmate-certificates/. certmate:/app/certificates
+docker compose cp ./certmate-data/. certmate:/app/data
+docker compose exec -T -u 0 certmate chown -R certmate:0 /app/certificates /app/data
+```
+
+Then regenerate the Caddyfile with `prepare` and install the reload timer. These
+steps were run on a stack started from the previous compose.
+
 ### Fixed: TXT records keep their value on every DNS target
 
 Cloudflare stores new TXT content in quotes (`"v=spf1 -all"`). flareover

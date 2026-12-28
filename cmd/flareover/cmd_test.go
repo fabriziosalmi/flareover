@@ -4,8 +4,12 @@
 package main
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -492,5 +496,65 @@ func TestHetznerDNSIsRefusedByBothVerbs(t *testing.T) {
 	}
 	if strings.Contains(dnstarget.UnknownError("prepare", "x").Error(), "hetzner") {
 		t.Error("the list of valid --dns values still offers hetzner")
+	}
+}
+
+// provision --cert-out writes every issued certificate where the Caddyfile
+// reads it: <dir>/<CertName>/fullchain.pem and privkey.pem, key 0600. Before,
+// provision only sent the create requests and nothing reached an edge that
+// does not share CertMate's volume.
+func TestProvisionCertOutWritesWhatTheCaddyfileReads(t *testing.T) {
+	silence(t)
+	var created []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/certificates/create":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			created = append(created, body["domain"].(string))
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{}`))
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/download"):
+			d := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/certificates/"), "/download")
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"fullchain_pem": "CHAIN " + d, "private_key_pem": "KEY " + d})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	t.Setenv("CERTMATE_TOKEN", strings.Repeat("t", 40))
+	out := t.TempDir()
+	snap := fixture(t, "example.snapshot.json")
+	if rc := cmdProvision([]string{"--snapshot", snap, "--decisions", fixture(t, "example.decisions.json"),
+		"--edge-ip", "5.9.1.1", "--certmate-url", srv.URL, "--cert-out", out}); rc != 0 {
+		t.Fatalf("provision exit %d", rc)
+	}
+	if len(created) == 0 {
+		t.Fatal("no certificate was requested")
+	}
+	gen := t.TempDir()
+	cmdPrepare([]string{snap, "--decisions", fixture(t, "example.decisions.json"), "--edge-ip", "5.9.1.1", "--out", gen})
+	cfile, err := os.ReadFile(filepath.Join(gen, "caddy", "Caddyfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirs := regexp.MustCompile(`/etc/caddy/certs/([^/]+)/`).FindAllStringSubmatch(string(cfile), -1)
+	if len(dirs) == 0 {
+		t.Fatal("no certificate path in the Caddyfile")
+	}
+	for _, m := range dirs {
+		key := filepath.Join(out, m[1], "privkey.pem")
+		st, err := os.Stat(key)
+		if err != nil {
+			t.Errorf("Caddyfile reads %s, not written by --cert-out: %v", m[1], err)
+			continue
+		}
+		if st.Mode().Perm() != 0o600 {
+			t.Errorf("%s mode %o, want 600", key, st.Mode().Perm())
+		}
+		if b, _ := os.ReadFile(filepath.Join(out, m[1], "fullchain.pem")); string(b) != "CHAIN "+m[1] {
+			t.Errorf("%s fullchain = %q", m[1], b)
+		}
 	}
 }

@@ -1,0 +1,29 @@
+# Reload Caddy so it serves the certificates CertMate renewed.
+#
+# Caddy reads a `tls <cert> <key>` pair once, at load time. When CertMate
+# renews a certificate it rewrites the files, and Caddy keeps serving the old
+# one until it expires. Measured on Caddy v2.11.9: replacing the files and
+# running `caddy reload` (the config is unchanged, so it is skipped) still
+# served the old serial; `caddy reload --force` served the new one.
+#
+#   sudo cp flareover-caddy-reload.service flareover-caddy-reload.timer /etc/systemd/system/
+#   sudo systemctl edit flareover-caddy-reload   # set FLAREOVER_DEPLOY_DIR if not /opt/flareover/deploy
+#   sudo systemctl enable --now flareover-caddy-reload.timer
+#   systemctl list-timers flareover-caddy-reload.timer
+
+[Unit]
+Description=flareover: reload Caddy to pick up renewed certificates
+Documentation=https://www.flareover.com/docs/deploy/
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# The directory holding docker-compose.yml and .env.
+Environment=FLAREOVER_DEPLOY_DIR=/opt/flareover/deploy
+# Runs as root because it talks to the Docker daemon; it runs one command.
+ExecStart=/usr/bin/docker compose --project-directory ${FLAREOVER_DEPLOY_DIR} exec -T caddy \
+    caddy reload --config /etc/caddy/flareover/Caddyfile --adapter caddyfile --force
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes

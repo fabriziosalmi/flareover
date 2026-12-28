@@ -894,7 +894,7 @@ func cmdPresent(args []string) int {
 // the auto-provision step that closes the gap between "generate" and "done".
 func cmdProvision(args []string) int {
 	var snapPath, decisionsPath, nsList, edgeIP string
-	var pdnsURL, cmURL, cmToken, ca, originCA, cmAccount, cmDNS, dnsTarget string
+	var pdnsURL, cmURL, cmToken, ca, originCA, cmAccount, cmDNS, dnsTarget, certOut string
 
 	// The refusal comes first and by name: these two used to be accepted, and a
 	// script carrying them must fail loudly rather than have the flag parser
@@ -915,6 +915,7 @@ func cmdProvision(args []string) int {
 		str("--certmate-url", &cmURL).
 		str("--certmate-account", &cmAccount).
 		str("--certmate-dns", &cmDNS).
+		str("--cert-out", &certOut).
 		str("--ca", &ca).
 		str("--origin-ca", &originCA).
 		parse(args) {
@@ -1052,8 +1053,24 @@ func cmdProvision(args []string) int {
 				pr.Fail(1, fmt.Sprintf("%s: %v", rq.Domain, err))
 				return 1
 			}
+			// --cert-out delivers the material in the layout the Caddyfile
+			// reads, for an edge that does not share CertMate's volume.
+			if certOut != "" {
+				m, err := c.Download(ctx, rq.Domain)
+				if err == nil {
+					err = certmate.WriteMaterial(certOut, rq.Domain, m)
+				}
+				if err != nil {
+					pr.Fail(1, fmt.Sprintf("%s: download to %s: %v", rq.Domain, certOut, err))
+					return 1
+				}
+			}
 		}
-		pr.Done(1, fmt.Sprintf("%d cert request(s) via DNS-01 · CA %s", len(reqs), ca))
+		detail := fmt.Sprintf("%d certificate(s) issued via DNS-01 · CA %s", len(reqs), ca)
+		if certOut != "" {
+			detail += " · written to " + certOut + "/<name>/"
+		}
+		pr.Done(1, detail)
 	}
 
 	if len(dsRecords) > 0 {

@@ -128,7 +128,7 @@ for case in $cases; do
 	case $rc in 0 | 10 | 11) ;; *) say "prepare failed (exit $rc)"; cat "$out/prepare.log"; exit 1 ;; esac
 
 	caddyfile="$out/gen/caddy/Caddyfile"
-	host=$(awk '/^[^({ \t#][^ ]* \{$/ {print $1; exit}' "$caddyfile")
+	host=$(awk '/^[^({ \t#*][^ ]* \{$/ {print $1; exit}' "$caddyfile")
 	[ -n "$host" ] || { say "no site block in the generated Caddyfile"; exit 1; }
 	grep -o '/etc/caddy/certs/[^/]*/' "$caddyfile" | sort -u | cut -d/ -f5 | while read -r h; do
 		mkdir -p "$out/certs/$h"

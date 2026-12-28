@@ -1,0 +1,14 @@
+# Daily forced Caddy reload: see flareover-caddy-reload.service. CertMate renews
+# weeks before expiry, so a day of delay is harmless; Persistent catches up
+# after the host was off.
+
+[Unit]
+Description=flareover: daily Caddy reload for renewed certificates
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
