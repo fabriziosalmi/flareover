@@ -181,6 +181,18 @@ type DNSRecord struct {
 	Comment  string `json:"comment,omitempty"`
 }
 
+// mappedRecordTypes are the types whose rdata every DNS generator renders on
+// purpose (zonefile.RData / APIValue: MX and SRV priority, CNAME and NS
+// dotted, TXT quoted; A, AAAA and CAA as Cloudflare's content, which for CAA
+// is already the zone-file form `0 issue "ca.example"`). Any other type fell
+// through to "copy the content", which is wrong for a type whose Cloudflare
+// content is not the rdata: a URI record's priority is a separate field, so
+// the copy lost it.
+var mappedRecordTypes = map[string]bool{"A": true, "AAAA": true, "CNAME": true, "NS": true, "MX": true, "SRV": true, "TXT": true, "CAA": true}
+
+// MappedType reports whether flareover renders this record type.
+func (r DNSRecord) MappedType() bool { return mappedRecordTypes[strings.ToUpper(r.Type)] }
+
 // FlattenedApexCNAME reports a grey-clouded CNAME at the zone apex. Cloudflare
 // serves it by flattening it into the target's addresses, beside the apex SOA,
 // NS, MX and TXT. Standard DNS forbids a CNAME next to other data: copied

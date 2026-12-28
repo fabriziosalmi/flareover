@@ -96,6 +96,7 @@ Re-running `provision` is the idempotency check: a correct adapter converges wit
 ## Notes
 
 - **The zone must already exist** with the provider. flareover manages *records*; it never auto-creates the zone (that stays an explicit operator step).
+- **Record types** carried over: `A`, `AAAA`, `CNAME`, `NS`, `MX`, `SRV`, `TXT`, `CAA`. Any other type (`PTR`, `URI`, `HTTPS`, `SVCB`, `LOC`, …) is reported MANUAL and left out of the zone.
 - **Record encoding** is shared across the BIND-style providers: `TXT` values are quoted, `MX`/`SRV` priority is embedded, `CNAME`/`NS` targets are dotted. This is proven against each provider's documented API.
 - **DNSSEC** is automated only on PowerDNS today. On a managed provider the DNSSEC request is surfaced with instructions (enable it in the provider console, publish the DS at the registrar), never silently assumed.
 - **The registrar NS cutover is always a human step.** flareover prints the delegation set; you make the move.
