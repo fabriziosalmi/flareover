@@ -112,6 +112,8 @@ Stand the target up via APIs (DNS zone + DNSSEC, CertMate DNS-01 certs).
 | `--ca <name>` | `letsencrypt` \| `actalis` (no wildcard, as for `prepare`; needs EAB on the CertMate CA account) |
 | `--cert-out <dir>` | Also download each certificate to `<dir>/<name>/fullchain.pem` and `privkey.pem` (0600), the layout the Caddyfile reads, for an edge that does not share CertMate's volume |
 
+provision creates and replaces records; it never deletes one. On PowerDNS it then reads the live zone and lists, as `name TYPE`, every rrset the snapshot does not have (a record removed at the source since the last run, or one added on the target by hand), and leaves them answering: remove them yourself. SOA, the DNSSEC types and `_acme-challenge` names are not listed. The managed backends cannot list their records yet, and provision says so. Neither case changes the exit code.
+
 ### `present …`
 Parity gate: probe the live edge vs the staged edge (`--after-addr <host:port>`) and diff status / redirects / headers / body. **Exit `12`** on a HARD divergence.
 

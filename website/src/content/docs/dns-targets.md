@@ -3,7 +3,7 @@ title: "DNS Targets"
 description: "Move Cloudflare DNS to self-hosted PowerDNS or a managed provider (bunny.net, Scaleway, OVH, Gandi, Leaseweb, Route 53, Cloud DNS, Azure), with DNSSEC."
 ---
 
-Authoritative DNS is the one swappable part of the target stack: self-host it, or point `--dns` at a managed provider. The de-proxied records map deterministically either way (a shared BIND renderer serializes them), and re-running `provision` converges with no duplicate records. Two limits hold for every provider: a record removed from the snapshot is **not deleted** from the target (remove it by hand), and Leaseweb replaces each rrset by deleting it and creating it again, so for that moment the record is absent (a failed create puts the previous one back).
+Authoritative DNS is the one swappable part of the target stack: self-host it, or point `--dns` at a managed provider. The de-proxied records map deterministically either way (a shared BIND renderer serializes them), and re-running `provision` converges with no duplicate records. Two limits hold for every provider: a record removed from the snapshot is **not deleted** from the target (remove it by hand: on PowerDNS, `provision` lists every rrset the live zone holds and the snapshot does not; the managed providers cannot list theirs yet), and Leaseweb replaces each rrset by deleting it and creating it again, so for that moment the record is absent (a failed create puts the previous one back).
 
 All credentials come from the **environment**, never the command line.
 

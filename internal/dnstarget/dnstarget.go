@@ -51,6 +51,13 @@ type NameserverLister interface {
 	Nameservers(ctx context.Context, zone string) ([]string, error)
 }
 
+// StaleLister is implemented by backends that can list the rrsets the live
+// zone holds and the plan does not. provision never deletes them; it names
+// them, so a record removed from the snapshot is not left serving unseen.
+type StaleLister interface {
+	StaleRRSets(ctx context.Context, z ir.DNSZone) ([]string, error)
+}
+
 // DNSSECEnabler is implemented by backends that can turn DNSSEC on and return
 // the DS records to publish. Only self-hosted PowerDNS can today; the managed
 // providers require a console click, which is what Target.DNSSECNote says.
@@ -308,6 +315,10 @@ type pdnsAdapter struct {
 
 func (a pdnsAdapter) Provision(ctx context.Context, z ir.DNSZone) error {
 	return a.p.Provision(ctx, z, a.ns)
+}
+
+func (a pdnsAdapter) StaleRRSets(ctx context.Context, z ir.DNSZone) ([]string, error) {
+	return a.p.StaleRRSets(ctx, z, a.ns)
 }
 
 func (a pdnsAdapter) EnableDNSSEC(ctx context.Context, zone string) ([]string, error) {
