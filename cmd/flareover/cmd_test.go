@@ -403,3 +403,44 @@ func TestStorageRefusesAMalformedBucketSnapshot(t *testing.T) {
 		}
 	}
 }
+
+// --blocklists is deprecated and ignored. The domain feed only matched the Host
+// header, which blocks nothing inbound, and the IP feed is not published. The
+// flag must still parse (scripts pass it), warn, and change nothing: same exit
+// code and the same files as a run without it.
+func TestPrepareBlocklistsIsIgnored(t *testing.T) {
+	silence(t)
+	run := func(extra ...string) (int, map[string]string) {
+		out := t.TempDir()
+		args := append([]string{fixture(t, "example.snapshot.json"),
+			"--decisions", fixture(t, "example.decisions.json"),
+			"--edge-ip", "5.9.1.1", "--out", out}, extra...)
+		rc := cmdPrepare(args)
+		files := map[string]string{}
+		_ = filepath.WalkDir(out, func(p string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				b, _ := os.ReadFile(p)
+				rel, _ := filepath.Rel(out, p)
+				files[rel] = string(b)
+			}
+			return nil
+		})
+		return rc, files
+	}
+	rc0, base := run()
+	rc1, with := run("--blocklists", "domain,ip")
+	if rc0 != rc1 {
+		t.Errorf("exit %d with --blocklists, %d without", rc1, rc0)
+	}
+	if len(base) != len(with) {
+		t.Errorf("%d files with --blocklists, %d without", len(with), len(base))
+	}
+	for p, c := range base {
+		if with[p] != c {
+			t.Errorf("%s differs with --blocklists", p)
+		}
+	}
+	if _, ok := with[filepath.Join("caddy-waf", "update-blocklists.sh")]; ok {
+		t.Error("update-blocklists.sh is still generated")
+	}
+}

@@ -1319,9 +1319,12 @@ func cmdPrepare(args []string) int {
 	}
 	profile.DNS = dnsT.Generator
 
-	var bl, egAllow []string
+	var egAllow []string
 	if blocklists != "" {
-		bl = strings.Split(blocklists, ",")
+		// Deprecated: the domain feed only matched the Host header (meaningless
+		// for inbound traffic) and is larger than SPM's import cap; the IP feed
+		// is not published. Accepted so existing scripts keep running.
+		fmt.Fprintln(os.Stderr, "flareover prepare: --blocklists is deprecated and ignored: the feeds did not block inbound traffic (see CHANGELOG).")
 	}
 	if egressAllow != "" {
 		egAllow = strings.Split(egressAllow, ",")
@@ -1332,7 +1335,7 @@ func cmdPrepare(args []string) int {
 	rep := classify.Classify(snap)
 	reportUnknownDecisions("prepare", decisions, rep)
 	built, err := plan.Build(snap, plan.Options{
-		EdgeIP: edgeIP, CA: ca, OriginCA: originCA, Decisions: decisions, Blocklists: bl,
+		EdgeIP: edgeIP, CA: ca, OriginCA: originCA, Decisions: decisions,
 		EgressDeny: egressDeny, EgressAllow: egAllow, EgressSSLBump: egressSSLBump,
 	})
 	if err != nil {

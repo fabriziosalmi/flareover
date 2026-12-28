@@ -140,9 +140,8 @@ type WAFPolicy struct {
 	BlockASNs      []int       `json:"block_asns,omitempty"`
 	BlockCountries []string    `json:"block_countries,omitempty"`
 	// BlockIPs / AllowIPs come from zone IP Access Rules (deny/allow lists).
-	BlockIPs   []string    `json:"block_ips,omitempty"`
-	AllowIPs   []string    `json:"allow_ips,omitempty"`
-	Blocklists []Blocklist `json:"blocklists,omitempty"`
+	BlockIPs []string `json:"block_ips,omitempty"`
+	AllowIPs []string `json:"allow_ips,omitempty"`
 }
 
 // WAFRule is one translated custom firewall rule.
@@ -168,16 +167,9 @@ type RateLimit struct {
 	Paths    []string `json:"paths,omitempty"`
 }
 
-// Blocklist wires an external feed (e.g. the blacklists repo) into the WAF.
-type Blocklist struct {
-	Kind string `json:"kind"` // "domain" | "ip"
-	URL  string `json:"url"`
-}
-
 // EgressPolicy is the outbound-shield intent (secure-proxy-manager).
 type EgressPolicy struct {
-	DefaultDeny bool        `json:"default_deny"`
-	Allow       []string    `json:"allow,omitempty"` // domains/CIDRs the app legitimately calls
-	SSLBump     bool        `json:"ssl_bump"`
-	Blocklists  []Blocklist `json:"blocklists,omitempty"`
+	DefaultDeny bool     `json:"default_deny"`
+	Allow       []string `json:"allow,omitempty"` // domains/CIDRs the app legitimately calls
+	SSLBump     bool     `json:"ssl_bump"`
 }

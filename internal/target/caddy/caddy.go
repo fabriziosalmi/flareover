@@ -224,23 +224,9 @@ func renderWAFSnippet(w ir.WAFPolicy) string {
 	if len(w.BlockCountries) > 0 {
 		fmt.Fprintf(&b, "\t\tblock_countries %s %s\n", GeoCountryDB, strings.Join(w.BlockCountries, " "))
 	}
-	// Consolidate IP/domain lists into one file each: local deny entries (from
-	// IP Access Rules) and external feeds merge into the same path, so caddy-waf
-	// gets a single ip_blacklist_file / dns_blacklist_file directive.
-	hasIPList, hasDomainList := len(w.BlockIPs) > 0, false
-	for _, bl := range w.Blocklists {
-		switch bl.Kind {
-		case "ip":
-			hasIPList = true
-		case "domain":
-			hasDomainList = true
-		}
-	}
-	if hasIPList {
+	// The IP deny list from zone IP Access Rules.
+	if len(w.BlockIPs) > 0 {
 		b.WriteString("\t\tip_blacklist_file /etc/caddy/waf/ip_blacklist.txt\n")
-	}
-	if hasDomainList {
-		b.WriteString("\t\tdns_blacklist_file /etc/caddy/waf/domains.txt\n")
 	}
 	b.WriteString("\t}\n}\n")
 	return b.String()
@@ -263,7 +249,7 @@ func geoDBs(w ir.WAFPolicy) []string {
 
 func wafActive(w ir.WAFPolicy) bool {
 	return len(w.CustomRules) > 0 || len(w.RateLimits) > 0 || w.ManagedOWASP ||
-		len(w.BlockASNs) > 0 || len(w.BlockCountries) > 0 || len(w.Blocklists) > 0 ||
+		len(w.BlockASNs) > 0 || len(w.BlockCountries) > 0 ||
 		len(w.BlockIPs) > 0 || len(w.AllowIPs) > 0
 }
 

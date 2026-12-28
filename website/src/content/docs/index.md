@@ -39,7 +39,7 @@ Everything up to the DNS flip is a review artifact you can read in `git` (privat
 |---------|------|
 | Authoritative DNS | Self-hosted **PowerDNS**, or a managed target via `--dns` (see **[DNS Targets](/docs/dns-targets/)**) |
 | Reverse proxy / CDN / TLS | **Caddy** (native ACME, HTTP/3) |
-| WAF | **caddy-waf** (OWASP, rate-limit, IP/ASN/country, blocklists) |
+| WAF | **caddy-waf** (OWASP, rate-limit, IP/ASN/country) |
 | Edge cache | None generated: caching is MANUAL (the Caddy build carries **souin**, for a cache you configure by hand) |
 | Certificates | **CertMate**: DNS-01, wildcard, Let's Encrypt or **Actalis** (EU CA) |
 | Object storage | Self-hosted **Garage** (default) or an existing MinIO, or managed EU S3 (see **[Object Storage](/docs/object-storage/)**) |
