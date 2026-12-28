@@ -1357,7 +1357,14 @@ func cmdPrepare(args []string) int {
 		fmt.Fprintln(os.Stderr, "flareover prepare: --blocklists is deprecated and ignored: the feeds did not block inbound traffic (see CHANGELOG).")
 	}
 	if egressAllow != "" {
-		egAllow = strings.Split(egressAllow, ",")
+		for _, e := range strings.Split(egressAllow, ",") {
+			e = strings.TrimSpace(e)
+			if err := spm.ValidEgressEntry(e); err != nil {
+				fmt.Fprintf(os.Stderr, "flareover prepare: --egress-allow %v\n", err)
+				return exitUsage
+			}
+			egAllow = append(egAllow, e)
+		}
 	}
 	// Classify before generating: the report drives both the MIGRATION.md
 	// runbook and the MANUAL summary printed at the end, and computing it once

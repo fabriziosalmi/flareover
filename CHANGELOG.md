@@ -30,6 +30,32 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### Fixed: the egress script enforces default-deny and can be re-run
+
+Measured against secure-proxy-manager v3.45.4, the generated
+`spm/setup-egress.sh` reported success and changed nothing at the proxy:
+
+- **Default-deny was never applied.** secure-proxy-manager writes the setting
+  to a marker file that Squid reads when it reconfigures, and the script never
+  asked it to. After the script exited 0, `example.org` still went through the
+  proxy (200). The script now calls `POST /api/maintenance/reload-config` last,
+  and counts it as done only when the proxy confirms (`"status":"success"`).
+  A `pending` answer fails the script.
+- **A second run stopped.** An entry already in the allowlist is a 400, which
+  `curl -f` turned into an exit. The script now reports an existing entry and
+  carries on.
+- **An `--egress-allow` entry could run shell commands.** Entries were pasted
+  inside single quotes, so an entry with a quote broke out. `prepare` now
+  accepts only an IP address, a CIDR or a domain name (exit 2 otherwise), and
+  every value in the script is JSON-encoded, then shell-quoted.
+- The allowlist is now added before default-deny, so a failure halfway never
+  leaves default-deny with a partial list.
+
+The new script, run twice against v3.45.4: both runs exit 0, the allowlisted
+`example.com` answers 200 through the proxy, and `example.org` and `1.1.1.1`
+answer 403. Regenerate it with `prepare` and run it again. `SPM_TOKEN` must be
+an API token with write scope.
+
 ### Fixed: DNSSEC on PowerDNS is signed once and reports its failures
 
 Measured on PowerDNS 4.9:
