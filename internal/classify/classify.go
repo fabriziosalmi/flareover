@@ -234,9 +234,23 @@ func classifyGlobalSettings(s cf.Snapshot, add func(report.Finding)) {
 			fmt.Sprintf("HSTS → Strict-Transport-Security header (max-age=%d, includeSubDomains=%v, preload=%v).",
 				st.HSTS.MaxAge, st.HSTS.IncludeSubDomains, st.HSTS.Preload)))
 	}
-	if st.MinTLSVersion != "" {
+	switch v := st.MinTLSVersion; v {
+	case "":
+	case "1.2", "1.3":
 		add(auto("tls", "min-tls-version", "caddy",
-			fmt.Sprintf("Minimum TLS %s → Caddy tls protocols floor.", st.MinTLSVersion)))
+			fmt.Sprintf("Minimum TLS %s → Caddy tls protocols floor.", v)))
+	case "1.0", "1.1":
+		// Caddy accepts only tls1.2 and tls1.3 in `protocols`: emitting the
+		// Cloudflare value verbatim makes the whole Caddyfile fail to load.
+		// Cloudflare's default is 1.0, so most zones land here.
+		add(report.Finding{
+			Kind: "tls", Name: "min-tls-version", Verdict: report.Ask, Target: "caddy",
+			Rationale: fmt.Sprintf("Minimum TLS %s on Cloudflare. Caddy serves only TLS 1.2 and 1.3, so clients limited to TLS 1.0/1.1 are refused on the new edge. Choose the new floor.", v),
+			Question:  &report.Question{ID: "min-tls-floor", Prompt: "Minimum TLS version on the new edge?", Options: []string{"1.2", "1.3"}, Default: "1.2"},
+		})
+	default:
+		add(manual("tls", "min-tls-version",
+			fmt.Sprintf("Unrecognized minimum TLS version %q; Caddy keeps its default floor (TLS 1.2).", v)))
 	}
 	if st.HTTP3.On() {
 		add(auto("proto", "http3", "caddy", "HTTP/3 → Caddy serves HTTP/3 (enabled by default)."))

@@ -1,0 +1,4 @@
+# client	method	path	user-agent	extra header or curl options	repeat	status	why
+# Cloudflare floor is 1.0 (its default), which Caddy cannot serve: the answer to min-tls-floor (1.3 here) is the floor.
+neutral	GET	/	Mozilla/5.0	--tlsv1.3	1	200	a TLS 1.3 client is served
+neutral	GET	/	Mozilla/5.0	--tls-max 1.2	1	000	min-tls-floor answered 1.3: a TLS 1.2 client is refused (asked divergence)

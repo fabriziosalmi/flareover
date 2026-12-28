@@ -53,6 +53,23 @@ func (o Options) answer(id string) (string, bool) {
 	return v, ok && strings.TrimSpace(v) != ""
 }
 
+// minTLSFloor is the TLS floor the edge enforces. It mirrors the classifier:
+// 1.2 and 1.3 carry over; 1.0 and 1.1 (which Caddy cannot serve) become the
+// answer to min-tls-floor, 1.2 unless 1.3 was chosen; anything else is left to
+// Caddy's default.
+func minTLSFloor(s cf.Snapshot, opts Options) string {
+	switch v := s.Settings.MinTLSVersion; v {
+	case "1.2", "1.3":
+		return v
+	case "1.0", "1.1":
+		if a, ok := opts.answer("min-tls-floor"); ok && a == "1.3" {
+			return "1.3"
+		}
+		return "1.2"
+	}
+	return ""
+}
+
 func (o Options) edge() string {
 	if strings.TrimSpace(o.EdgeIP) == "" {
 		return "EDGE_IP_PLACEHOLDER"
@@ -265,7 +282,7 @@ func buildSites(s cf.Snapshot, opts Options) []ir.Site {
 			TLS: ir.TLS{
 				Provider:   "certmate",
 				CA:         opts.CA,
-				MinVersion: s.Settings.MinTLSVersion,
+				MinVersion: minTLSFloor(s, opts),
 				Wildcard:   wildcard,
 				HSTS:       buildHSTS(s),
 			},

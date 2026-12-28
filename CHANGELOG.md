@@ -70,6 +70,11 @@ these ways. Regenerate with `prepare` and redeploy the Caddyfile and
     go.dev's sha256.
   - It builds the same pinned versions as `deploy/Dockerfile.caddy`, which is
     now pinned by digest.
+- **A minimum TLS version of 1.0 or 1.1 produced a Caddyfile Caddy refuses to
+  load.** Caddy serves only TLS 1.2 and 1.3. Cloudflare's default floor is 1.0,
+  so most zones hit this. The setting is now a question, `min-tls-floor`, with
+  the options 1.2 (the default) and 1.3. Clients that only speak TLS 1.0 or 1.1
+  are refused on the new edge. 1.2 and 1.3 still carry over unchanged.
 
 `test/conformance/run.sh` runs the generated config in that build and checks
 each response against the Cloudflare semantics the case states. Clients send

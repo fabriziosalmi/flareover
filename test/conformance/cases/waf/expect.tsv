@@ -1,4 +1,4 @@
-# client	method	path	user-agent	extra header	repeat	status	why (Cloudflare semantics)
+# client	method	path	user-agent	extra header or curl options	repeat	status	why (Cloudflare semantics)
 neutral	GET	/	Mozilla/5.0	-	1	200	no rule matches
 neutral	POST	/	Mozilla/5.0	-	1	403	http.request.method eq "POST" blocks the method
 neutral	GET	/	Mozilla/5.0	Referer: https://x.test/posts/	1	200	the method rule looks at the method, not at header text

@@ -130,7 +130,7 @@ for case in $cases; do
 	caddyfile="$out/gen/caddy/Caddyfile"
 	host=$(awk '/^[^({ \t#][^ ]* \{$/ {print $1; exit}' "$caddyfile")
 	[ -n "$host" ] || { say "no site block in the generated Caddyfile"; exit 1; }
-	for h in $(grep -o '/etc/caddy/certs/[^/]*/' "$caddyfile" | sort -u | cut -d/ -f5); do
+	grep -o '/etc/caddy/certs/[^/]*/' "$caddyfile" | sort -u | cut -d/ -f5 | while read -r h; do
 		mkdir -p "$out/certs/$h"
 		openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$h" \
 			-keyout "$out/certs/$h/privkey.pem" -out "$out/certs/$h/fullchain.pem" >/dev/null 2>&1
@@ -167,15 +167,21 @@ for case in $cases; do
 		net=$(client_net "$client") || { say "unknown client $client in $dir/expect.tsv"; exit 1; }
 		args=(-sk -o /dev/null -w '%{http_code}' -X "$method" -A "$ua"
 			--resolve "$host:443:$(edge_ip "$net")" "https://$host$path")
-		[ "$extra" != "-" ] && args+=(-H "$extra")
+		# The extra column is a request header, or curl options when it starts
+		# with "--" (TLS version probes; status 000 means the handshake failed).
+		case "$extra" in
+		-) ;;
+		--*) read -ra opts <<<"$extra" && args+=("${opts[@]}") ;;
+		*) args+=(-H "$extra") ;;
+		esac
 		got=""
 		for _ in $(seq 1 "$repeat"); do
 			got=$(docker exec "flo-c-client-$client" curl "${args[@]}" || true)
 		done
 		if [ "$got" = "$want" ]; then
-			printf 'ok   %-9s %-4s %-18s %-26s -> %s\n' "$client" "$method" "$path" "$ua" "$got"
+			printf 'ok   %-9s %-4s %-18s %-26s %-16s -> %s\n' "$client" "$method" "$path" "$ua" "$extra" "$got"
 		else
-			printf 'FAIL %-9s %-4s %-18s %-26s -> %s, Cloudflare %s: %s\n' "$client" "$method" "$path" "$ua" "$got" "$want" "$why"
+			printf 'FAIL %-9s %-4s %-18s %-26s %-16s -> %s, expected %s: %s\n' "$client" "$method" "$path" "$ua" "$extra" "$got" "$want" "$why"
 			failures=$((failures + 1))
 		fi
 	done <"$dir/expect.tsv"
