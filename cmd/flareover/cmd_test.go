@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	cf "github.com/fabriziosalmi/flareover/internal/cloudflare"
+	"github.com/fabriziosalmi/flareover/internal/dnstarget"
 )
 
 // The audit found that no test anywhere invoked any cmd* function, so 39 flags,
@@ -25,6 +26,31 @@ func fixture(t *testing.T, name string) string {
 		t.Fatalf("fixture %s: %v", name, err)
 	}
 	return p
+}
+
+// captureStderr runs fn with os.Stderr (and os.Stdout, silenced) redirected
+// and returns what fn wrote to stderr.
+func captureStderr(t *testing.T, fn func()) string {
+	t.Helper()
+	f, err := os.CreateTemp(t.TempDir(), "stderr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldOut, oldErr := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = devnull, f
+	fn()
+	os.Stdout, os.Stderr = oldOut, oldErr
+	devnull.Close()
+	f.Close()
+	b, err := os.ReadFile(f.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 // silence sends the verbs' stdout/stderr to a temp file for the duration of a
@@ -103,7 +129,7 @@ func TestPrepareAndProvisionAgreeOnEveryDNSValue(t *testing.T) {
 	snap := fixture(t, "example.snapshot.json")
 
 	for _, dns := range []string{"powerdns", "bunny", "scaleway", "ovh", "gandi",
-		"leaseweb", "hetzner", "route53", "clouddns", "azure"} {
+		"leaseweb", "route53", "clouddns", "azure"} {
 		// prepare: stdout preview, no --out, so nothing is written.
 		p := cmdPrepare([]string{snap, "--dns", dns})
 		if p == exitUsage {
@@ -442,5 +468,29 @@ func TestPrepareBlocklistsIsIgnored(t *testing.T) {
 	}
 	if _, ok := with[filepath.Join("caddy-waf", "update-blocklists.sh")]; ok {
 		t.Error("update-blocklists.sh is still generated")
+	}
+}
+
+// Hetzner retired the DNS Console API the hetzner backend called
+// (dns.hetzner.com/api/v1 redirects to the console). Both verbs must refuse it
+// as a usage error and say why, under every spelling, instead of generating a
+// zone for an API that no longer exists.
+func TestHetznerDNSIsRefusedByBothVerbs(t *testing.T) {
+	snap := fixture(t, "example.snapshot.json")
+	for _, v := range []string{"hetzner", "hetzner-dns", "HetznerDNS"} {
+		var p, q int
+		errP := captureStderr(t, func() { p = cmdPrepare([]string{snap, "--dns", v}) })
+		errQ := captureStderr(t, func() { q = cmdProvision([]string{"--snapshot", snap, "--dns", v}) })
+		if p != exitUsage || q != exitUsage {
+			t.Errorf("--dns %s: prepare %d, provision %d, want %d for both", v, p, q, exitUsage)
+		}
+		for verb, msg := range map[string]string{"prepare": errP, "provision": errQ} {
+			if !strings.Contains(msg, "no longer supported") || !strings.Contains(msg, "Hetzner Cloud API") {
+				t.Errorf("%s --dns %s: stderr does not say why:\n%s", verb, v, msg)
+			}
+		}
+	}
+	if strings.Contains(dnstarget.UnknownError("prepare", "x").Error(), "hetzner") {
+		t.Error("the list of valid --dns values still offers hetzner")
 	}
 }

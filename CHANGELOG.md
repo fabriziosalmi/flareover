@@ -92,6 +92,12 @@ these ways. Regenerate with `prepare` and redeploy the Caddyfile and
   failed too. The flag still parses and prints a warning; `update-blocklists.sh`
   and the egress feed import are no longer generated. Remove the flag from your
   scripts, and remove the `update-blocklists.sh` timer if you installed one.
+- **`--dns hetzner` is no longer supported.** Hetzner retired the DNS Console
+  API the backend called: `dns.hetzner.com/api/v1` now answers 301 to the
+  Hetzner console. DNS moved to the Hetzner Cloud API, which flareover does not
+  map. `prepare` and `provision` refuse `--dns hetzner` (and its aliases) with
+  exit 2 and that reason. Pick another `--dns` target. Hetzner Cloud servers as
+  an edge are unaffected.
 
 `test/conformance/run.sh` runs the generated config in that build and checks
 each response against the Cloudflare semantics the case states. Clients send

@@ -38,7 +38,7 @@ export PDNS_API_KEY=… CERTMATE_TOKEN=…
 ```
 
 ### `unknown --dns "…"`
-Typo in the DNS target. Valid values: `powerdns | scaleway | ovh | gandi | leaseweb | hetzner | route53 | clouddns | azure` for `provision` (plus `bunny` for `prepare`, which is preview-only). See [DNS Targets](/docs/dns-targets/).
+Typo in the DNS target. Valid values: `powerdns | scaleway | ovh | gandi | leaseweb | route53 | clouddns | azure` for `provision` (plus `bunny` for `prepare`, which is preview-only). See [DNS Targets](/docs/dns-targets/).
 
 ### `--dns <provider>` needs an env var
 Each managed backend reads its credentials from the environment: the error names the exact variable(s). See the [Security](/docs/security/) table.

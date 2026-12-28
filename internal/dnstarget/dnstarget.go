@@ -31,7 +31,6 @@ import (
 	"github.com/fabriziosalmi/flareover/internal/target/bunnydns"
 	"github.com/fabriziosalmi/flareover/internal/target/clouddns"
 	"github.com/fabriziosalmi/flareover/internal/target/gandidns"
-	"github.com/fabriziosalmi/flareover/internal/target/hetznerdns"
 	"github.com/fabriziosalmi/flareover/internal/target/leasewebdns"
 	"github.com/fabriziosalmi/flareover/internal/target/ovhdns"
 	"github.com/fabriziosalmi/flareover/internal/target/powerdns"
@@ -97,6 +96,10 @@ type Target struct {
 	// naming the missing credentials. A nil field means the backend is
 	// generate-only: it emits an apply script for the operator to run.
 	NewProvisioner func(Opts) (Provisioner, error)
+	// Retired, when set, says why the backend can no longer be used. Both verbs
+	// refuse it with this text instead of reporting it unknown, and it is left
+	// out of Keys.
+	Retired string
 }
 
 // GenerateOnly reports whether this target has no live applier.
@@ -179,15 +182,8 @@ var registry = []Target{
 	{
 		Key: "hetzner", Aliases: []string{"hetzner-dns", "hetznerdns"},
 		Label: "Hetzner · EU-owned, sovereign", Sovereign: true,
-		DNSSECNote: "enable it in the Hetzner DNS console (no record-API to automate it)",
-		Idempotent: true,
-		Generator:  hetznerdns.Generator{},
-		NewProvisioner: envProvisioner([]string{"HETZNER_DNS_TOKEN"},
-			func(v map[string]string, _ Opts) Provisioner {
-				p := hetznerdns.NewProvisioner(v["HETZNER_DNS_TOKEN"])
-				overrideURL(&p.BaseURL, "HETZNER_DNS_ENDPOINT")
-				return p
-			}),
+		Retired: "Hetzner retired the DNS Console API this backend used (dns.hetzner.com/api/v1 now redirects to the console); " +
+			"DNS moved to the Hetzner Cloud API, which flareover does not map. Use another --dns target, or move the zone in Hetzner Console by hand.",
 	},
 	{
 		Key: "route53", Aliases: []string{"aws", "aws-route53"},
@@ -255,7 +251,9 @@ func Lookup(s string) (Target, bool) {
 func Keys() []string {
 	out := make([]string, 0, len(registry))
 	for _, t := range registry {
-		out = append(out, t.Key)
+		if t.Retired == "" {
+			out = append(out, t.Key)
+		}
 	}
 	return out
 }
@@ -270,7 +268,7 @@ func UnknownError(verb, got string) error {
 
 // envProvisioner builds a NewProvisioner that requires a set of environment
 // variables and reports precisely which ones are missing. This is the shape
-// seven of the nine backends need, and collapsing it here is most of what
+// most backends need, and collapsing it here is most of what
 // removed the per-provider validation from the CLI.
 func envProvisioner(required []string, build func(map[string]string, Opts) Provisioner) func(Opts) (Provisioner, error) {
 	return func(o Opts) (Provisioner, error) {
