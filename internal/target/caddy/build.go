@@ -13,7 +13,7 @@ import "fmt"
 const (
 	CaddyVersion    = "v2.11.9"
 	CaddyWAFModule  = "github.com/fabriziosalmi/caddy-waf"
-	CaddyWAFVersion = "v0.4.19"
+	CaddyWAFVersion = "v0.4.20"
 	// SouinModule is the Caddy plugin's module path. "github.com/darkweak/souin/caddy"
 	// does not exist: xcaddy fails with "does not contain package".
 	SouinModule   = "github.com/darkweak/souin/plugins/caddy"
