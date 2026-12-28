@@ -250,6 +250,10 @@ jobs:
           docker compose exec -T certmate sh -c 'test -f /app/certificates/smoke.test/privkey.pem && test -f /app/data/.smoke' \
             || { echo "::error::CertMate's certificates or data did not survive a recreate"; exit 1; }
           mkdir -p out/caddy out/caddy-waf && printf ':80 {\n\trespond ok\n}\n' > out/caddy/Caddyfile
+          # Built here, not by the run below: a run that has to build the
+          # image prints the build progress on stdout, which $(...) took for
+          # the key.
+          docker compose build caddy
           key=$(docker compose run --rm --no-deps --entrypoint cat caddy /etc/caddy/certs/smoke.test/privkey.pem) \
             || { echo "::error::Caddy cannot read the key CertMate wrote"; exit 1; }
           [ "$key" = "smoke-key" ] || { echo "::error::Caddy read '$key', not the key CertMate wrote"; exit 1; }
