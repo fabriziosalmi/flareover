@@ -141,9 +141,16 @@ func TestRedirectStatusAndTarget(t *testing.T) {
 	if tgt, ok := StaticRedirectTarget(params); !ok || tgt != "https://example.com/new" {
 		t.Errorf("StaticRedirectTarget = %q,%v", tgt, ok)
 	}
-	// Defaults + dynamic target.
-	if s := RedirectStatus(map[string]any{}); s != 302 {
-		t.Errorf("default status = %d, want 302", s)
+	// Defaults + dynamic target. Cloudflare: "301 - Permanent Redirect by default".
+	if s := RedirectStatus(map[string]any{}); s != 301 {
+		t.Errorf("default status = %d, want 301", s)
+	}
+	if RedirectPreservesQuery(params) {
+		t.Error("preserve_query_string is disabled by default")
+	}
+	keep := map[string]any{"from_value": map[string]any{"preserve_query_string": true}}
+	if !RedirectPreservesQuery(keep) {
+		t.Error("preserve_query_string: true was not read")
 	}
 	dyn := map[string]any{"from_value": map[string]any{"target_url": map[string]any{"expression": "concat(...)"}}}
 	if _, ok := StaticRedirectTarget(dyn); ok {

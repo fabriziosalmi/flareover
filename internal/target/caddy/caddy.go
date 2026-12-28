@@ -42,12 +42,15 @@ func (Generator) Name() string { return "caddy" }
 func (Generator) Generate(p ir.Plan) ([]target.Artifact, error) {
 	var b strings.Builder
 
-	// Global options: caddy-waf must run before reverse_proxy. No cache is
+	// Global options: caddy-waf must run before reverse_proxy, and redir
+	// before caddy-waf: Cloudflare runs Single Redirects
+	// (http_request_dynamic_redirect) before the WAF and rate limiting. No cache is
 	// generated: by default Cloudflare caches static file extensions and never
 	// HTML, while a zone-wide souin cache stores HTML, so it was measured serving a
 	// logged-in page to anonymous visitors. Caching is reported MANUAL.
 	b.WriteString("{\n")
 	b.WriteString("\torder waf first\n")
+	b.WriteString("\torder redir before waf\n")
 	b.WriteString("}\n\n")
 
 	// A single WAF snippet imported by every site keeps the zone policy in one
@@ -346,10 +349,15 @@ func orderRedirects(rs []ir.Redirect) []ir.Redirect {
 
 var captureRef = regexp.MustCompile(`\$([1-9])`)
 
-// renderRedirect renders one redirect, faithfully translating three shapes:
-//   - catch-all: `redir <to>{uri} <code>` (path preserved),
+// renderRedirect renders one redirect. The target is a literal Location, as
+// Cloudflare's is: a Single Redirect static target and a Page Rule forwarding
+// URL without $n do not carry the request path. Three shapes:
 //   - path glob with a capture ($1..$9): a path_regexp matcher + {re.NAME.n},
-//   - plain path glob: `redir <path> <to> <code>` using Caddy's path matcher.
+//   - catch-all: `redir <to> <code>`,
+//   - path glob: `redir <path> <to> <code>` using Caddy's path matcher.
+//
+// KeepQuery appends {?query}: the request's query string with its "?", and
+// nothing when the request has none.
 //
 // The capture case matters for 0% FP: Cloudflare's `$1` is not Caddy syntax, so
 // emitting it verbatim would silently break the redirect.
@@ -358,16 +366,20 @@ func renderRedirect(i int, r ir.Redirect) string {
 	if status == 0 {
 		status = 302
 	}
-	if isCatchAll(r.Match) {
-		return fmt.Sprintf("\tredir %s{uri} %d\n", r.To, status)
+	q := ""
+	if r.KeepQuery {
+		q = "{?query}"
 	}
 	if captureRef.MatchString(r.To) {
 		name := fmt.Sprintf("rd%d", i)
 		rx := globToRegex(r.Match)
 		to := captureRef.ReplaceAllString(r.To, "{re."+name+".$1}")
-		return fmt.Sprintf("\t@%s path_regexp %s %s\n\tredir @%s %s %d\n", name, name, rx, name, to, status)
+		return fmt.Sprintf("\t@%s path_regexp %s %s\n\tredir @%s %s%s %d\n", name, name, rx, name, to, q, status)
 	}
-	return fmt.Sprintf("\tredir %s %s %d\n", r.Match, r.To, status)
+	if isCatchAll(r.Match) {
+		return fmt.Sprintf("\tredir %s%s %d\n", r.To, q, status)
+	}
+	return fmt.Sprintf("\tredir %s %s%s %d\n", r.Match, r.To, q, status)
 }
 
 // globToRegex converts a `/old/*` style path glob into an anchored regex with a

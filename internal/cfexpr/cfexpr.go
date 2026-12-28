@@ -306,12 +306,12 @@ func StaticRedirectTarget(params map[string]any) (string, bool) {
 	return "", false
 }
 
-// RedirectStatus reads the status code (default 302) from dynamic-redirect
-// action parameters.
+// RedirectStatus reads the status code from dynamic-redirect action
+// parameters. Cloudflare's default for a Single Redirect is 301.
 func RedirectStatus(params map[string]any) int {
 	fromValue, ok := params["from_value"].(map[string]any)
 	if !ok {
-		return 302
+		return 301
 	}
 	switch v := fromValue["status_code"].(type) {
 	case float64:
@@ -319,7 +319,19 @@ func RedirectStatus(params map[string]any) int {
 	case int:
 		return v
 	}
-	return 302
+	return 301
+}
+
+// RedirectPreservesQuery reports a Single Redirect's preserve_query_string
+// (default off): when on, Cloudflare appends the request's query string to
+// the target.
+func RedirectPreservesQuery(params map[string]any) bool {
+	fromValue, ok := params["from_value"].(map[string]any)
+	if !ok {
+		return false
+	}
+	v, _ := fromValue["preserve_query_string"].(bool)
+	return v
 }
 
 // IPToken validates a Cloudflare IP Access Rule value (an address or a CIDR,

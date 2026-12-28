@@ -62,12 +62,13 @@ func TestCaddyfileEssentials(t *testing.T) {
 		"order waf first",
 		"example.com {",
 		"reverse_proxy https://10.44.44.20:8080",
-		"tls_insecure_skip_verify",               // https origin, no verify
-		"Strict-Transport-Security",              // HSTS
-		"protocols tls1.2",                       // min TLS floor
-		`header X-Frame-Options "DENY"`,          // header transform
-		"import waf",                             // WAF snippet
-		"redir https://www.example.com{uri} 301", // catch-all preserves path
+		"tls_insecure_skip_verify",            // https origin, no verify
+		"Strict-Transport-Security",           // HSTS
+		"protocols tls1.2",                    // min TLS floor
+		`header X-Frame-Options "DENY"`,       // header transform
+		"import waf",                          // WAF snippet
+		"order redir before waf",              // Single Redirects run before the WAF
+		"redir https://www.example.com 301\n", // a static target is a literal Location
 		"rate_limit {",
 	}
 	for _, w := range wants {
@@ -80,9 +81,31 @@ func TestCaddyfileEssentials(t *testing.T) {
 func TestRedirectOrdering(t *testing.T) {
 	out := generate(t)
 	specific := strings.Index(out, "path_regexp")
-	catchall := strings.Index(out, "redir https://www.example.com{uri}")
+	catchall := strings.Index(out, "redir https://www.example.com 301")
 	if specific == -1 || catchall == -1 || specific > catchall {
 		t.Errorf("specific redirect must precede catch-all (specific=%d catchall=%d)", specific, catchall)
+	}
+}
+
+// The Location is literal; the query string is added only when asked
+// (preserve_query_string, or a trailing Page Rule wildcard), with {?query}
+// so a request without one gets no stray "?".
+func TestRedirectQuery(t *testing.T) {
+	cases := []struct {
+		r    ir.Redirect
+		want string
+	}{
+		{ir.Redirect{Match: "*", To: "https://n.example/", Status: 301}, "\tredir https://n.example/ 301\n"},
+		{ir.Redirect{Match: "*", To: "https://n.example/l", Status: 302, KeepQuery: true}, "\tredir https://n.example/l{?query} 302\n"},
+		{ir.Redirect{Match: "/*", To: "https://n.example/", Status: 301}, "\tredir https://n.example/ 301\n"},
+		{ir.Redirect{Match: "/*", To: "https://n.example/$1", Status: 301, KeepQuery: true},
+			"\t@rd0 path_regexp rd0 ^/(.*)$\n\tredir @rd0 https://n.example/{re.rd0.1}{?query} 301\n"},
+		{ir.Redirect{Match: "/fixed", To: "https://n.example/t", Status: 302}, "\tredir /fixed https://n.example/t 302\n"},
+	}
+	for _, c := range cases {
+		if got := renderRedirect(0, c.r); got != c.want {
+			t.Errorf("renderRedirect(%+v) = %q, want %q", c.r, got, c.want)
+		}
 	}
 }
 

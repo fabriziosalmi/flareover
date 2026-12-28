@@ -134,7 +134,10 @@ type Rewrite struct {
 type Redirect struct {
 	Match  string `json:"match"`
 	To     string `json:"to"`
-	Status int    `json:"status"` // 301, 302, 307, 308
+	Status int    `json:"status"` // 301, 302, 303, 307, 308
+	// KeepQuery appends the request's query string to To (Single Redirect
+	// preserve_query_string, or a trailing Page Rule wildcard that may cover it).
+	KeepQuery bool `json:"keep_query,omitempty"`
 }
 
 // WAFPolicy is the ingress security intent for the whole zone.

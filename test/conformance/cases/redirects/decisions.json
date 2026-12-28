@@ -1,0 +1,7 @@
+{
+ "origin:www.conform.test": "http://flo-c-origin:8080",
+ "origin:old.conform.test": "http://flo-c-origin:8080",
+ "origin:keep.conform.test": "http://flo-c-origin:8080",
+ "origin:dflt.conform.test": "http://flo-c-origin:8080",
+ "origin:pr.conform.test": "http://flo-c-origin:8080"
+}

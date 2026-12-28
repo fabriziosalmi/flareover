@@ -22,10 +22,9 @@ Every element gets exactly one verdict. **AUTO** = a proven equivalent is genera
 | `ratelimit` | `caddy-waf` | Per-IP rate limit (20 req / 10s) on exactly that path → caddy-waf rate_limit, answering 429. Each edge node counts on its own. |
 | `ratelimit` | `caddy-waf` | Per-IP rate limit (20 req / 60s) on exactly that path → caddy-waf rate_limit, answering 429. Each edge node counts on its own. |
 | `redirect` | `caddy` | Always Use HTTPS → Caddy global HTTP→HTTPS redirect (built in). |
-| `redirect` | `caddy` | Dynamic redirect with a static target → Caddy redir to https://www.conformance.example. |
-| `redirect` | `caddy` | Dynamic redirect with a static target → Caddy redir to https://www.example.com. |
 | `redirect` | `caddy` | Page Rule Always Use HTTPS → Caddy HTTP→HTTPS redirect for the matched pattern. |
-| `redirect` | `caddy` | Page Rule forwarding_url → Caddy redir with the configured status code. |
+| `redirect` | `caddy` | Single Redirect with a static target → Caddy redir to https://www.conformance.example (301, with the request query string), before the WAF as on Cloudflare. |
+| `redirect` | `caddy` | Single Redirect with a static target → Caddy redir to https://www.example.com (301), before the WAF as on Cloudflare. |
 | `tls` | `caddy` | HSTS → Strict-Transport-Security header (max-age=31536000, includeSubDomains=true, preload=false). |
 | `tls` | `caddy` | Minimum TLS 1.2 → Caddy tls protocols floor. |
 | `tls` | `caddy` | SSL Full → Caddy terminates TLS and forwards over HTTPS without verifying the origin cert. |
@@ -59,6 +58,8 @@ Every element gets exactly one verdict. **AUTO** = a proven equivalent is genera
 | `config-rule` | Config Rule (Caddy-mappable once a Config-Rule generator exists: automatic_https_rewrites; provider-only edge features with no supported equivalent yet: email_obfuscation). |
 | `email` | Cloudflare Email Routing (3 rules) requires standing up mail-forwarding infrastructure; not deterministically mappable. |
 | `r2` | R2 bucket: prepare generates nothing for it. Run `flareover storage --extract-r2` to classify the bucket and generate the bucket and data-copy scripts; application code that binds to R2 must be repointed by hand. |
+| `redirect` | Page Rule pattern "*conformance.example/old/*" is not scoped to one proxied host of this zone; recreate it by hand. |
+| `redirect` | Page Rule pattern "http://example.com/old/*" is limited to one scheme; the generated site serves both, so recreate it by hand. |
 | `redirect` | Redirect target is built from request fields by a Cloudflare expression; flareover generates no redirect for it. Recreate it by hand as a Caddy redir with placeholders ({host}, {uri}, {path}, {query}). |
 | `scrape-shield` | Provider-only edge feature: no supported equivalent yet; it is not carried over. Replicate it at the origin/app if you need it. |
 | `snippet` | Snippet is arbitrary edge code (like a small Worker): no deterministic config mapping; port by hand. |
