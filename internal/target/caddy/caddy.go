@@ -80,10 +80,11 @@ func renderSite(s ir.Site, waf ir.WAFPolicy) string {
 	fmt.Fprintf(&b, "%s {\n", s.Host)
 
 	// TLS: CertMate-delivered material, with an optional protocol floor.
-	fmt.Fprintf(&b, "\ttls %s/%s/fullchain.pem %s/%s/privkey.pem\n", certDir, s.Host, certDir, s.Host)
+	fmt.Fprintf(&b, "\ttls %s/%s/fullchain.pem %s/%s/privkey.pem", certDir, s.Host, certDir, s.Host)
 	if v := caddyTLSProtocol(s.TLS.MinVersion); v != "" {
-		fmt.Fprintf(&b, "\ttls {\n\t\tprotocols %s\n\t}\n", v)
+		fmt.Fprintf(&b, " {\n\t\tprotocols %s\n\t}", v)
 	}
+	b.WriteString("\n")
 
 	// HSTS.
 	if h := s.TLS.HSTS; h != nil {
@@ -332,10 +333,6 @@ func caddyTLSProtocol(min string) string {
 		return "tls1.3"
 	case "1.2":
 		return "tls1.2"
-	case "1.1":
-		return "tls1.1"
-	case "1.0":
-		return "tls1.0"
 	default:
 		return ""
 	}

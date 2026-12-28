@@ -1,0 +1,39 @@
+{
+ "schema_version": 2,
+ "zone": {
+  "id": "00000000000000000000000000c0f001",
+  "name": "conform.test",
+  "status": "active",
+  "name_servers": [
+   "ana.ns.cloudflare.com",
+   "bob.ns.cloudflare.com"
+  ]
+ },
+ "settings": {
+  "ssl": "full",
+  "always_use_https": "on",
+  "min_tls_version": "1.0",
+  "tls_1_3": "on",
+  "http3": "on",
+  "cache_level": "basic"
+ },
+ "dns_records": [
+  {
+   "type": "A",
+   "name": "www.conform.test",
+   "content": "192.0.2.80",
+   "ttl": 1,
+   "proxied": true
+  }
+ ],
+ "page_rules": [],
+ "rulesets": [],
+ "managed_rulesets": [],
+ "certificates": [],
+ "workers": [],
+ "r2_buckets": [],
+ "ip_access_rules": [],
+ "ua_rules": [],
+ "snippets": [],
+ "email_routing": null
+}
