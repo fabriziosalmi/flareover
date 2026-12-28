@@ -83,8 +83,11 @@ type pdnsRec struct {
 	Disabled bool   `json:"disabled"`
 }
 
-// Provision creates (if needed) and fully reconciles the zone. nameservers are
-// the authoritative NS the zone should carry (the target PowerDNS servers).
+// Provision creates the zone if needed and REPLACEs every rrset the plan
+// carries. It does not delete an rrset the plan no longer has: a record
+// removed from the snapshot stays served until it is removed by hand.
+// nameservers are the authoritative NS the zone should carry (the target
+// PowerDNS servers).
 func (p *Provisioner) Provision(ctx context.Context, z ir.DNSZone, nameservers []string) error {
 	zoneID := zonefile.FQDN(z.Name)
 	rrsets := buildRRSets(z, nameservers)

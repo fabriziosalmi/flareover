@@ -248,8 +248,8 @@ The rest still wants a lab run — the same Tier-A bar the rest of flareover mee
   images for one with a different entrypoint, confirm it still starts.
 - **CertMate is now proven too, and pinned.** The compose pins CertMate by
   digest, and `deploy-smoke.yml` proves that image starts under these
-  restrictions, carries `certbot-dns-rfc2136` (what issuance against PowerDNS
-  needs) and refuses its API without the token. That last check exists because
+  restrictions, carries CertMate's PowerDNS DNS-01 hook and certbot's `manual`
+  plugin (what issuance against PowerDNS goes through) and refuses its API without the token. That last check exists because
   the compose used to pass the token as `CERTMATE_BEARER_TOKEN`, a name CertMate
   never reads: its API, settings included, answered without authentication.
   CertMate reads `API_BEARER_TOKEN`. If you set `CERTMATE_IMAGE` to another

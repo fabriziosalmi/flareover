@@ -39,6 +39,20 @@ lacked the provision, present, execute, storage, resolve and egress flags,
 and still offered the retired `--dns hetzner`. A test reads the parsers and
 fails on a flag the help does not list.
 
+### Docs: what provision does and does not do to a zone
+
+- No provisioner deletes a record removed from the snapshot; the code
+  comments that said PowerDNS and Scaleway "fully reconcile" the zone were
+  wrong. Leaseweb replaces an rrset by deleting it first, so it is not
+  idempotent for that moment.
+- PowerDNS and Scaleway create a missing zone; the page said flareover never
+  does.
+- CertMate answers PowerDNS DNS-01 with its own hook through certbot's
+  `manual` plugin, not with RFC 2136. `deploy-smoke.yml` checked for the RFC
+  2136 plugin; it now checks the hook and the `manual` plugin (measured on
+  the pinned v2.61.1 image: both present, and the check fails without the
+  hook).
+
 ### Fixed: header transforms send the literal value, or are MANUAL
 
 Measured in a new conformance case on the pinned Caddy: 3 of 7 rows diverged
