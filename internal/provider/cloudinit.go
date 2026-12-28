@@ -65,6 +65,16 @@ func EdgeCloudInit(p Provider, caddyfile, wgConf []byte, wafFiles map[string][]b
 		b.WriteString("    content: |\n")
 		b.WriteString(indent(wafFiles[n], 6))
 	}
+	for _, u := range []struct{ path, body string }{
+		{"/etc/systemd/system/caddy.service", caddyUnit},
+		{"/etc/systemd/system/flareover-caddy-reload.service", reloadUnit},
+		{"/etc/systemd/system/flareover-caddy-reload.timer", reloadTimer},
+	} {
+		fmt.Fprintf(&b, "  - path: %s\n", u.path)
+		b.WriteString("    permissions: '0644'\n")
+		b.WriteString("    content: |\n")
+		b.WriteString(indent([]byte(u.body), 6))
+	}
 	b.WriteString("  - path: /etc/wireguard/wg0.conf\n")
 	b.WriteString("    permissions: '0600'\n")
 	b.WriteString("    content: |\n")
@@ -115,12 +125,75 @@ func caddyStartScript(caddyfile []byte) string {
 	b.WriteString("    exit 1\n")
 	b.WriteString("  fi\n")
 	b.WriteString("  if ! /usr/local/bin/caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile; then\n")
-	b.WriteString("    echo \"flareover: Caddy not started: copy the certificates the Caddyfile names into /etc/caddy/certs (provision --cert-out writes that layout), then run: caddy start --config /etc/caddy/Caddyfile --adapter caddyfile\" >&2\n")
+	b.WriteString("    echo \"flareover: Caddy not started: copy the certificates the Caddyfile names into /etc/caddy/certs (provision --cert-out writes that layout), then run: " + enableCmd + "\" >&2\n")
 	b.WriteString("    exit 1\n")
 	b.WriteString("  fi\n")
-	b.WriteString("  /usr/local/bin/caddy start --config /etc/caddy/Caddyfile --adapter caddyfile\n")
+	b.WriteString("  " + enableCmd + "\n")
 	return b.String()
 }
+
+// enableCmd starts Caddy under systemd, so it comes back after a reboot or a
+// crash (`caddy start` did neither), with the daily reload that serves the
+// certificates CertMate renewed.
+const enableCmd = "systemctl daemon-reload && systemctl enable --now caddy.service flareover-caddy-reload.timer"
+
+// caddyUnit runs Caddy as the caddy user. CAP_DAC_READ_SEARCH lets it read the
+// 0600 private keys, as in deploy/docker-compose.yml; it grants reading, not
+// writing. Its working directory takes caddy-waf's log. The ambient
+// capabilities need a binary without file capabilities, which is what xcaddy
+// builds: measured, a binary carrying cap_net_bind_service=ep (the official
+// image's) dropped them and got "permission denied" on the certificate.
+const caddyUnit = `[Unit]
+Description=Caddy, flareover edge
+Documentation=https://www.flareover.com/docs/deploy/
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=caddy
+Group=caddy
+WorkingDirectory=/var/lib/caddy
+Environment=HOME=/var/lib/caddy
+ExecStart=/usr/local/bin/caddy run --environ --config /etc/caddy/Caddyfile --adapter caddyfile
+ExecReload=/usr/local/bin/caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile --force
+TimeoutStopSec=5s
+LimitNOFILE=1048576
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_DAC_READ_SEARCH
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_DAC_READ_SEARCH
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+`
+
+// reloadUnit and reloadTimer force a daily reload: Caddy reads a tls file pair
+// once, and a plain reload of an unchanged config is skipped (measured on
+// v2.11.9, see deploy/flareover-caddy-reload.service).
+const reloadUnit = `[Unit]
+Description=flareover: reload Caddy to pick up renewed certificates
+After=caddy.service
+Requisite=caddy.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/systemctl reload caddy.service
+`
+
+const reloadTimer = `[Unit]
+Description=flareover: daily Caddy reload for renewed certificates
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+`
 
 // indent prefixes every line of b with n spaces (for a YAML block scalar) and
 // guarantees a trailing newline.

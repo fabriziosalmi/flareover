@@ -72,6 +72,20 @@ lacked the provision, present, execute, storage, resolve and egress flags,
 and still offered the retired `--dns hetzner`. A test reads the parsers and
 fails on a flag the help does not list.
 
+### The edge runs Caddy under systemd
+
+- The edge cloud-init started Caddy with `caddy start`, which nothing brings
+  back: measured in a systemd container, the edge answered `308` before a
+  restart and nothing after it. Caddy now runs from `caddy.service` as the
+  `caddy` user with only `CAP_NET_BIND_SERVICE` and `CAP_DAC_READ_SEARCH`, and
+  restarts on failure. `flareover-caddy-reload.timer` forces a daily reload,
+  so a renewed certificate is served. Measured: active after the restart,
+  `308`, a root-owned 0600 key read, and the renewed certificate's serial
+  served after the reload unit (the old one until then). On an edge already
+  running, copy the three units from a regenerated cloud-init to
+  `/etc/systemd/system/`, stop the `caddy start` process (`caddy stop`), then
+  run `systemctl daemon-reload && systemctl enable --now caddy.service flareover-caddy-reload.timer`.
+
 ### The edge cloud-init writes the WAF files and starts Caddy only when it can
 
 - The cloud-init wrote only the Caddyfile and `wg0.conf`. On first boot

@@ -164,14 +164,50 @@ func TestEdgeCloudInitWritesTheWAFFilesAndGatesTheStart(t *testing.T) {
 		t.Error("the ASN database is required although the Caddyfile does not name it")
 	}
 	// The GeoIP check and validate come before start, and each failure exits.
-	gate, validate, start := strings.Index(out, `if [ -n "$missing" ]`), strings.Index(out, "if ! /usr/local/bin/caddy validate"), strings.LastIndex(out, "/usr/local/bin/caddy start")
+	gate, validate, start := strings.Index(out, `if [ -n "$missing" ]`), strings.Index(out, "if ! /usr/local/bin/caddy validate"), strings.LastIndex(out, "\n    "+enableCmd+"\n")
 	if gate < 0 || validate < 0 || start < 0 || !(gate < validate && validate < start) {
 		t.Fatalf("start is not gated: geoip %d, validate %d, start %d", gate, validate, start)
 	}
 	if strings.Count(out[gate:start], "exit 1") != 2 {
 		t.Error("a failed check must exit 1 so cloud-init reports the error")
 	}
-	if strings.Count(out, "/usr/local/bin/caddy start") != 1 {
-		t.Error("caddy start must appear once, after the checks")
+	if strings.Contains(out, "caddy start") {
+		t.Error("caddy start does not survive a reboot; Caddy must run under systemd")
+	}
+}
+
+// Measured in a systemd container (Debian trixie, Caddy v2.11.9): the old
+// `caddy start` answered 308 before a restart and nothing after it. The unit
+// came back after the restart, ran as caddy with only NET_BIND_SERVICE and
+// DAC_READ_SEARCH, read a root-owned 0600 key, and after the reload unit
+// served the renewed certificate's serial.
+func TestEdgeCloudInitRunsCaddyUnderSystemd(t *testing.T) {
+	hetz, _ := Lookup("hetzner")
+	out := string(EdgeCloudInit(hetz, []byte("example.com {\n}\n"), []byte("[Interface]\n"), nil))
+	for _, want := range []string{
+		"  - path: /etc/systemd/system/caddy.service\n",
+		"  - path: /etc/systemd/system/flareover-caddy-reload.service\n",
+		"  - path: /etc/systemd/system/flareover-caddy-reload.timer\n",
+		"      User=caddy\n",
+		"      ExecStart=/usr/local/bin/caddy run --environ --config /etc/caddy/Caddyfile --adapter caddyfile\n",
+		"      ExecReload=/usr/local/bin/caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile --force\n",
+		"      AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_DAC_READ_SEARCH\n",
+		"      CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_DAC_READ_SEARCH\n",
+		"      Restart=on-failure\n",
+		"      WantedBy=multi-user.target\n",
+		"      ExecStart=/bin/systemctl reload caddy.service\n",
+		"      OnCalendar=daily\n",
+		"      WantedBy=timers.target\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("cloud-init lacks %q", want)
+		}
+	}
+	// The user exists before the units are enabled.
+	if u, e := strings.Index(out, "useradd --system"), strings.LastIndex(out, enableCmd); u < 0 || e < u {
+		t.Errorf("useradd at %d, enable at %d: the caddy user must exist first", u, e)
+	}
+	if !strings.Contains(enableCmd, "enable --now caddy.service flareover-caddy-reload.timer") {
+		t.Errorf("enableCmd = %q", enableCmd)
 	}
 }
