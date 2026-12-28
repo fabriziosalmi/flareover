@@ -4,6 +4,8 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -69,6 +71,42 @@ func TestPrepareListsOpenAsksWithTheManualOnes(t *testing.T) {
 	for _, want := range []string{"MANUAL item(s)", "origin:example.com", "stops resolving"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("stderr lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// --certmate-dns reaches CertMate's dns_provider (pre-cutover issuance goes
+// through the source DNS), and powerdns is the default.
+func TestProvisionSendsTheCertMateDNSProvider(t *testing.T) {
+	silence(t)
+	for _, c := range []struct{ flag, want string }{{"cloudflare", "cloudflare"}, {"", "powerdns"}} {
+		var got []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPost && r.URL.Path == "/api/certificates/create" {
+				var body map[string]any
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				got = append(got, fmt.Sprint(body["dns_provider"]))
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write([]byte(`{}`))
+				return
+			}
+			http.NotFound(w, r)
+		}))
+		t.Setenv("CERTMATE_TOKEN", strings.Repeat("t", 40))
+		args := []string{"--snapshot", fixture(t, "example.snapshot.json"), "--decisions", fixture(t, "example.decisions.json"),
+			"--edge-ip", "5.9.1.1", "--certmate-url", srv.URL}
+		if c.flag != "" {
+			args = append(args, "--certmate-dns", c.flag)
+		}
+		rc := cmdProvision(args)
+		srv.Close()
+		if rc != 0 || len(got) == 0 {
+			t.Fatalf("--certmate-dns %q: exit %d, %d request(s)", c.flag, rc, len(got))
+		}
+		for _, g := range got {
+			if g != c.want {
+				t.Errorf("--certmate-dns %q: dns_provider %q, want %q", c.flag, g, c.want)
+			}
 		}
 	}
 }
