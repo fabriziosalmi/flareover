@@ -30,6 +30,31 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### Fixed: DNSSEC on PowerDNS is signed once and reports its failures
+
+Measured on PowerDNS 4.9:
+
+- **Every `provision` run added a signing key.** Two runs left two active CSKs,
+  and `provision` asked you to publish six DS records. `provision` now reuses an
+  active key and creates one only when the zone has none. Three runs gave the
+  same single DS. It matches the DS computed from the DNSKEY PowerDNS serves.
+- **SHA-1 DS records were listed.** Only SHA-256 DS records (digest type 2) are
+  printed now. RFC 8624 says SHA-1 must not be published.
+- **A signing failure was silent.** The error was dropped and `provision`
+  exited 0. It now fails the DNS step and exits 1.
+
+If you ran `provision` more than once on a signed zone, it now prints one DS per
+key. Keep the key whose DS is at your registrar and remove the others. Read the
+ID from the `ID` column:
+
+```sh
+docker compose exec powerdns pdnsutil list-keys <zone>
+docker compose exec powerdns pdnsutil remove-zone-key <zone> <ID>
+```
+
+`remove-zone-key` exits 0 even for an ID that does not exist, so run
+`list-keys` again to check.
+
 ### Fixed: issued certificates reach Caddy and stay current
 
 No certificate CertMate issued was ever served:

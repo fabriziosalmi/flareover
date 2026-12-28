@@ -1030,10 +1030,15 @@ func cmdProvision(args []string) int {
 		}
 		if built.DNS.DNSSEC {
 			if e, ok := dp.(dnstarget.DNSSECEnabler); ok {
-				if ds, err := e.EnableDNSSEC(ctx, built.DNS.Name); err == nil {
-					dsRecords = ds
-					detail += fmt.Sprintf(", DNSSEC signed (%d DS)", len(ds))
+				ds, err := e.EnableDNSSEC(ctx, built.DNS.Name)
+				if err != nil {
+					// The records are in place but the zone is not signed: the DS
+					// at the registrar, if any, would make it fail validation.
+					pr.Fail(0, fmt.Sprintf("DNSSEC: %v", err))
+					return 1
 				}
+				dsRecords = ds
+				detail += fmt.Sprintf(", DNSSEC signed (%d DS)", len(ds))
 			} else if dnsT.DNSSECNote != "" {
 				detail += " · DNSSEC: " + dnsT.DNSSECNote
 			}

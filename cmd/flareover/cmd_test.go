@@ -558,3 +558,45 @@ func TestProvisionCertOutWritesWhatTheCaddyfileReads(t *testing.T) {
 		}
 	}
 }
+
+// A DNSSEC failure must fail provision. Before, the error from EnableDNSSEC was
+// dropped and provision exited 0, reporting a signed zone it never signed.
+func TestProvisionFailsWhenDNSSECFails(t *testing.T) {
+	silence(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/cryptokeys") && r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`[]`))
+		case strings.HasSuffix(r.URL.Path, "/cryptokeys"):
+			http.Error(w, `{"error":"signing failed"}`, http.StatusUnprocessableEntity)
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	snap := filepath.Join(dir, "snap.json")
+	dec := filepath.Join(dir, "dec.json")
+	b, err := os.ReadFile(fixture(t, "example.snapshot.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s map[string]any
+	if err := json.Unmarshal(b, &s); err != nil {
+		t.Fatal(err)
+	}
+	s["settings"].(map[string]any)["dnssec"] = "active"
+	b, _ = json.Marshal(s)
+	if err := os.WriteFile(snap, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dec, []byte(`{"dnssec-ds-update":"yes"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PDNS_API_KEY", "k")
+	rc := cmdProvision([]string{"--snapshot", snap, "--decisions", dec, "--edge-ip", "5.9.1.1",
+		"--pdns-url", srv.URL, "--nameservers", "ns1.example.net,ns2.example.net"})
+	if rc == 0 {
+		t.Fatal("provision exited 0 although DNSSEC signing failed")
+	}
+}
