@@ -211,3 +211,57 @@ func TestEnableDNSSECReportsAFailure(t *testing.T) {
 		t.Fatal("a failed key creation was reported as success")
 	}
 }
+
+// D7: provision never deletes, so a record removed from the snapshot keeps
+// answering. StaleRRSets must name it, and nothing PowerDNS or CertMate owns.
+func TestStaleRRSetsNamesWhatThePlanNoLongerHas(t *testing.T) {
+	live := `{"rrsets":[
+		{"name":"example.com.","type":"SOA"},
+		{"name":"example.com.","type":"NS"},
+		{"name":"example.com.","type":"A"},
+		{"name":"www.example.com.","type":"A"},
+		{"name":"example.com.","type":"MX"},
+		{"name":"example.com.","type":"TXT"},
+		{"name":"example.com.","type":"DNSKEY"},
+		{"name":"example.com.","type":"CDS"},
+		{"name":"_acme-challenge.www.example.com.","type":"TXT"},
+		{"name":"old.example.com.","type":"CNAME"},
+		{"name":"www.example.com.","type":"AAAA"}
+	]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("StaleRRSets sent %s %s: it must only read", r.Method, r.URL.Path)
+		}
+		_, _ = io.WriteString(w, live)
+	}))
+	defer srv.Close()
+
+	p := NewProvisioner(srv.URL, "k")
+	got, err := p.StaleRRSets(context.Background(), sampleZone(), []string{"ns1.eu-dns.net"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"old.example.com. CNAME", "www.example.com. AAAA"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("stale = %v, want %v", got, want)
+	}
+
+	// Without nameservers flareover did not write the apex NS: not stale.
+	got, err = p.StaleRRSets(context.Background(), sampleZone(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("stale without nameservers = %v, want %v", got, want)
+	}
+}
+
+func TestStaleRRSetsReportsAReadFailure(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	if _, err := NewProvisioner(srv.URL, "k").StaleRRSets(context.Background(), sampleZone(), nil); err == nil {
+		t.Fatal("a failed read must be an error, not an empty stale list")
+	}
+}

@@ -1151,6 +1151,22 @@ func cmdProvision(args []string) int {
 			}
 		}
 		pr.Done(0, detail)
+		// D7: records are never deleted. Name the ones the plan no longer has,
+		// or say that this backend cannot list them.
+		if l, ok := dp.(dnstarget.StaleLister); ok {
+			stale, err := l.StaleRRSets(ctx, built.DNS)
+			switch {
+			case err != nil:
+				fmt.Fprintf(os.Stderr, "  ! could not list the live zone to find records the snapshot no longer has: %v\n", err)
+			case len(stale) > 0:
+				fmt.Fprintf(os.Stderr, "  ! %d rrset(s) in the live zone are not in the snapshot; provision never deletes, so they still answer. Remove them by hand if they are gone at the source:\n", len(stale))
+				for _, s := range stale {
+					fmt.Fprintf(os.Stderr, "      %s\n", s)
+				}
+			}
+		} else {
+			fmt.Fprintf(os.Stderr, "  · %s: provision never deletes records, and this backend cannot list them: check by hand for records removed from the snapshot\n", dnsT.Label)
+		}
 	}
 
 	// CertMate

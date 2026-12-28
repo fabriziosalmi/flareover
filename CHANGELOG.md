@@ -72,6 +72,17 @@ lacked the provision, present, execute, storage, resolve and egress flags,
 and still offered the retired `--dns hetzner`. A test reads the parsers and
 fails on a flag the help does not list.
 
+### provision names the records the snapshot no longer has
+
+- provision never deletes a record, so one removed at the source kept
+  answering on the target with nothing to say so. On PowerDNS, provision now
+  reads the live zone after writing it and lists every rrset the snapshot does
+  not have, leaving them in place for you to remove. SOA, the DNSSEC types and
+  `_acme-challenge` names are not listed. The other backends print that they
+  cannot list their records. The exit code does not change. Measured on
+  PowerDNS 4.9.17: with `www` removed from the snapshot, the second run listed
+  `www.example.com. A`, which still answered, and exited 0.
+
 ### Docs: what provision does and does not do to a zone
 
 - No provisioner deletes a record removed from the snapshot; the code

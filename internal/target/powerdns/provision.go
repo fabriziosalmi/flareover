@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -211,4 +212,37 @@ func buildRRSets(z ir.DNSZone, nameservers []string) []rrset {
 		out = append(out, rrset{Name: k.name, Type: k.typ, TTL: ttls[k], Records: groups[k]})
 	}
 	return out
+}
+
+// staleSkip are the rrset types PowerDNS keeps on its own (SOA is rewritten,
+// the DNSSEC types are derived from the keys): never stale.
+var staleSkip = map[string]bool{"SOA": true, "DNSKEY": true, "CDS": true, "CDNSKEY": true, "RRSIG": true, "NSEC": true, "NSEC3": true, "NSEC3PARAM": true}
+
+// StaleRRSets lists, sorted as "name type", the rrsets the live zone holds
+// and the plan does not: records removed from the snapshot since the last
+// provision, or added on the target by hand. Provision never deletes them.
+// An _acme-challenge name is CertMate's DNS-01 and is left out.
+func (p *Provisioner) StaleRRSets(ctx context.Context, z ir.DNSZone, nameservers []string) ([]string, error) {
+	var live struct {
+		RRSets []rrset `json:"rrsets"`
+	}
+	if err := p.do(ctx, http.MethodGet, "/api/v1/servers/"+p.Server+"/zones/"+zonefile.FQDN(z.Name), nil, &live); err != nil {
+		return nil, err
+	}
+	planned := map[string]bool{}
+	for _, rs := range buildRRSets(z, nameservers) {
+		planned[strings.ToLower(rs.Name)+" "+rs.Type] = true
+	}
+	var stale []string
+	for _, rs := range live.RRSets {
+		name, typ := strings.ToLower(rs.Name), strings.ToUpper(rs.Type)
+		// With no --nameservers the apex NS is not ours to judge.
+		apexNS := typ == "NS" && name == strings.ToLower(zonefile.FQDN(z.Name)) && len(nameservers) == 0
+		if staleSkip[typ] || apexNS || strings.HasPrefix(name, "_acme-challenge.") || planned[name+" "+typ] {
+			continue
+		}
+		stale = append(stale, name+" "+typ)
+	}
+	sort.Strings(stale)
+	return stale, nil
 }

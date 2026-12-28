@@ -170,6 +170,11 @@ func TestPowerDNSNeedsBothURLAndKey(t *testing.T) {
 	if _, ok := p.(DNSSECEnabler); !ok {
 		t.Error("the PowerDNS provisioner no longer offers EnableDNSSEC")
 	}
+	// provision never deletes; PowerDNS is the backend that can list the
+	// records the snapshot no longer has, so provision can name them.
+	if _, ok := p.(StaleLister); !ok {
+		t.Error("the PowerDNS provisioner no longer offers StaleRRSets")
+	}
 }
 
 // bunny is registered deliberately with no provisioner, so `provision --dns
