@@ -692,7 +692,7 @@ func TestAnswersOutsideTheOptionsAreRefused(t *testing.T) {
 			t.Errorf("dnssec-ds-update=%q: exit %d, want %d with the options named\n%s", v, rc, exitUsage, out)
 		}
 		captureStderr(t, func() {
-			rc = cmdProvision([]string{"--snapshot", snap, "--decisions", dec, "--pdns-url", "http://127.0.0.1:1"})
+			rc = cmdProvision([]string{"--snapshot", snap, "--decisions", dec, "--pdns-url", "http://127.0.0.1:1", "--nameservers", "ns1.example.net"})
 		})
 		if rc != exitUsage {
 			t.Errorf("provision with dnssec-ds-update=%q: exit %d, want %d", v, rc, exitUsage)
@@ -719,7 +719,7 @@ func TestActalisWithAWildcardSiteIsRefused(t *testing.T) {
 	if rc := cmdPrepare([]string{snap, "--decisions", dec, "--ca", "actalis", "--out", t.TempDir()}); rc != exitUsage {
 		t.Errorf("prepare --ca actalis: exit %d, want %d", rc, exitUsage)
 	}
-	if rc := cmdProvision([]string{"--snapshot", snap, "--decisions", dec, "--ca", "Actalis", "--pdns-url", "http://127.0.0.1:1"}); rc != exitUsage {
+	if rc := cmdProvision([]string{"--snapshot", snap, "--decisions", dec, "--ca", "Actalis", "--pdns-url", "http://127.0.0.1:1", "--nameservers", "ns1.example.net"}); rc != exitUsage {
 		t.Errorf("provision --ca Actalis: exit %d, want %d", rc, exitUsage)
 	}
 }

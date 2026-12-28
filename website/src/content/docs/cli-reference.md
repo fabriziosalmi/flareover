@@ -99,7 +99,7 @@ Stand the target up via APIs (DNS zone + DNSSEC, CertMate DNS-01 certs).
 | `--edge-ip <ip>` | The edge IP proxied records point at |
 | `--pdns-url <url>` | Self-hosted PowerDNS API (auth: `PDNS_API_KEY` env) |
 | `--dns <id>` | Managed DNS target instead of PowerDNS: see [DNS Targets](/docs/dns-targets/) |
-| `--nameservers a,b` | Delegation NS to record for the registrar step |
+| `--nameservers a,b` | The zone's apex NS (and SOA primary), to publish at the registrar. Required with `--dns powerdns`: host names, not IP addresses |
 | `--certmate-url <url>` | CertMate API (auth: `CERTMATE_TOKEN` env) |
 | `--certmate-dns <provider>` | DNS provider CertMate solves DNS-01 against (pre-cutover, use the source) |
 | `--ca <name>` | `letsencrypt` \| `actalis` (no wildcard, as for `prepare`; needs EAB on the CertMate CA account) |

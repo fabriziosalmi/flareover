@@ -30,6 +30,15 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### Fixed: provision --dns powerdns refuses to create a zone without nameservers
+
+Without `--nameservers`, `provision` created the PowerDNS zone with no apex NS
+and the SOA `a.misconfigured.dns.server.invalid`, printed a check mark and
+exited 0 (measured on PowerDNS 4.9.17: `check-zone` "No NS record at zone
+apex"). It now exits 2 before anything is sent, as it does for an IP address
+or a single-label name. With `ns1.example.net,ns2.example.net` the zone passes
+`check-zone` with 0 errors.
+
 ### Fixed: a CNAME at the zone apex no longer takes over the apex
 
 Cloudflare accepts a grey-clouded CNAME at the apex and flattens it into the

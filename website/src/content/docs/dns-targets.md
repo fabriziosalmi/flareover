@@ -11,7 +11,7 @@ All credentials come from the **environment**, never the command line.
 
 | Target | `--dns` | How | Env |
 |--------|---------|-----|-----|
-| **PowerDNS** | `powerdns` (default) | Full BIND zone + live REST provisioning, DNSSEC automated | `PDNS_API_KEY` (+ `--pdns-url`) |
+| **PowerDNS** | `powerdns` (default) | Full BIND zone + live REST provisioning, DNSSEC automated | `PDNS_API_KEY` (+ `--pdns-url`, `--nameservers`) |
 
 ## Managed: EU-owned (sovereign)
 

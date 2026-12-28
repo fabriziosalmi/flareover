@@ -43,7 +43,7 @@ Then point `provision` at it, loading the secrets from the environment (never th
 ```bash
 set -a; . ./.env; set +a
 flareover provision --snapshot snap.json --decisions decisions.lock \
-  --pdns-url http://localhost:8081 \
+  --pdns-url http://localhost:8081 --nameservers ns1.example.eu,ns2.example.eu \
   --certmate-url http://localhost:8000
 
 # object storage, if any (after exporting what garage-init.sh printed):

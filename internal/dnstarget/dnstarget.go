@@ -21,6 +21,7 @@ package dnstarget
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"os"
 	"sort"
 	"strings"
@@ -36,6 +37,7 @@ import (
 	"github.com/fabriziosalmi/flareover/internal/target/powerdns"
 	"github.com/fabriziosalmi/flareover/internal/target/route53"
 	"github.com/fabriziosalmi/flareover/internal/target/scalewaydns"
+	"github.com/fabriziosalmi/flareover/internal/textguard"
 )
 
 // Provisioner applies a zone to a live authoritative-DNS backend.
@@ -312,6 +314,16 @@ func (a pdnsAdapter) EnableDNSSEC(ctx context.Context, zone string) ([]string, e
 	return a.p.EnableDNSSEC(ctx, zone)
 }
 
+// validNameserver accepts a host name with at least two labels: not an IP
+// address (an NS record names a host), not a wildcard, not the apex "@".
+func validNameserver(s string) bool {
+	if _, err := netip.ParseAddr(s); err == nil {
+		return false
+	}
+	h := strings.TrimSuffix(s, ".")
+	return textguard.IsHostname(h) && strings.Contains(h, ".") && !strings.HasPrefix(h, "*.") && !strings.Contains(h, "_")
+}
+
 func newPowerDNS(o Opts) (Provisioner, error) {
 	if strings.TrimSpace(o.PDNSURL) == "" {
 		return nil, fmt.Errorf("needs --pdns-url (and PDNS_API_KEY in the environment)")
@@ -319,6 +331,17 @@ func newPowerDNS(o Opts) (Provisioner, error) {
 	key := os.Getenv("PDNS_API_KEY")
 	if strings.TrimSpace(key) == "" {
 		return nil, fmt.Errorf("missing in the environment: PDNS_API_KEY")
+	}
+	// PowerDNS writes the apex NS and SOA from these. Without them the zone
+	// was created with no NS and the SOA a.misconfigured.dns.server.invalid,
+	// and provision still reported success (measured on PowerDNS 4.9.17).
+	if len(o.Nameservers) == 0 {
+		return nil, fmt.Errorf("needs --nameservers ns1.example.eu,ns2.example.eu: they become the zone's apex NS and SOA, and without them PowerDNS serves the zone with no NS")
+	}
+	for _, ns := range o.Nameservers {
+		if !validNameserver(ns) {
+			return nil, fmt.Errorf("--nameservers %q is not a nameserver host name", ns)
+		}
 	}
 	return pdnsAdapter{p: powerdns.NewProvisioner(o.PDNSURL, key), ns: o.Nameservers}, nil
 }
