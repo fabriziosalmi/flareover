@@ -85,7 +85,7 @@ in, one service out.
    The origin now answers the edge(s) at its mesh IP (`10.99.0.254:80`), outbound-only, zero
    inbound, exactly as under Cloudflare Tunnel.
 
-4. **Parity-gate, then cut over.** `flareover present --after-addr <edge-ip>:443` proves the new
+4. **Parity-gate, then cut over.** `flareover present --snapshot zone.snapshot.json --decisions decisions.lock --after-addr <edge-ip>:443` proves the new
    edge behaves like the old one before you move DNS; then flip the records to the edge IP(s).
 
 5. **Guard it.** `flareover guard --url https://<host> --on-unhealthy "<rollback-or-failover>"`

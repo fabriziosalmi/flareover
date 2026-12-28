@@ -21,7 +21,7 @@ terraform init
 terraform apply                                 # prints edge_ipv4
 
 # 3. Feed the real edge IP back into flareover for the parity gate + cutover:
-flareover present zone.snapshot.json --after-addr <edge_ipv4>:443
+flareover present --snapshot zone.snapshot.json --decisions decisions.lock --after-addr <edge_ipv4>:443
 ```
 
 `--mesh-edge` wants the edge's public IP, which you only learn after `apply`. Two

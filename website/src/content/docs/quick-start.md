@@ -52,6 +52,15 @@ flareover resolve zone.snapshot.json --defaults > decisions.lock
 
 `resolve` walks each ASK question into a `decisions.lock`. On a terminal it is interactive; `--defaults` accepts the safe default for each, and `--merge <file>` layers onto an existing lock. Anything you leave unanswered simply is **not** generated, never guessed.
 
+The real origin of each proxied host has no default, so `--defaults` leaves those questions open. A host without an origin gets **no site and no DNS record**: it would stop resolving at cutover. `prepare` lists every open question, and `provision`, `present` and `execute` refuse to run (exit `11`) until each is answered:
+
+```bash
+# on a terminal: asks only the open questions and updates the lock in place
+flareover resolve zone.snapshot.json --merge decisions.lock --decisions decisions.lock
+```
+
+Without a terminal, add each answer to the lock by hand: `"origin:www.example.com": "10.0.0.2:443"`.
+
 ## 4. Estimate the cost (optional)
 
 ```bash
@@ -70,7 +79,7 @@ flareover prepare zone.snapshot.json \
   --out ./out --validate
 ```
 
-This writes the deployable artifacts (Caddyfile, caddy-waf rules, PowerDNS zone, …) **plus a `MIGRATION.md`** report: a table of every element found and exactly what it became (1:1 AUTO / answered-ASK / MANUAL). `--validate` proves the generated Caddyfile and zone actually parse.
+This writes the deployable artifacts (Caddyfile, caddy-waf rules, PowerDNS zone, …) **plus a `MIGRATION.md`** report: a table of every element found and exactly what it became (AUTO, AUTO with a stated difference, answered or open ASK, MANUAL). `--validate` proves the generated Caddyfile and zone actually parse.
 
 > Generation is a **pure function** of `snapshot + decisions.lock`: run it twice, get byte-identical config. Review `./out` in `git` before anything goes live — **except `<out>/mesh/*.wg0.conf`, which carry WireGuard private keys**. `prepare` writes a `.gitignore` beside them for exactly this reason; keep the rest of `./out` in a private repository anyway. (Those keys are the one thing not derived from the inputs: `--mesh-edge` generates them on the *first* run and reuses them afterwards, so re-running still diffs clean. See [The Contract](/docs/the-contract/).)
 
@@ -101,7 +110,7 @@ Swap `--pdns-url …` for `--dns <target>` to use a managed DNS backend instead 
 ## 8. Present: the parity gate
 
 ```bash
-flareover present zone.snapshot.json --after-addr 203.0.113.10:443
+flareover present --snapshot zone.snapshot.json --decisions decisions.lock --after-addr 203.0.113.10:443
 ```
 
 Probes the live edge vs the staged edge and diffs status codes, redirects, headers, and body. **HARD** divergences block the cutover (exit `12`); **SOFT** ones are surfaced for review.
