@@ -72,7 +72,7 @@ Under `--out`, in a folder named after the destination (`garage/`, `minio/`, `sc
 
 ## How to run it
 
-1. **Generate.** `flareover storage buckets.json --dest <id> [--region <r>] [--minio-endpoint <url>] --decisions decisions.lock --out ./out`. The report prints every verdict; the exit code is `0` (all AUTO), `11` (ASKs to answer) or `10` (MANUAL items).
+1. **Generate.** `flareover storage buckets.json --dest <id> [--region <r>] [--minio-endpoint <url>] --decisions decisions.lock --out ./out`. The report prints every verdict; the exit code is `0` (nothing left open), `11` (an ASK with no answer in `--decisions`, listed on stderr), `10` (MANUAL items) or `2` (an answer that is not one of its question's options).
 2. **Set the environment.** The AWS CLI v2 must be on `PATH`. Export the destination's key pair from the table above, plus `S3_REGION` for Contabo and Aruba. For Garage also `GARAGE_KEY` and, unless the `garage` binary is on `PATH`, `GARAGE_CLI`. With the [`deploy/` stack](/docs/deploy/), `./garage-init.sh` creates the key `flareover` and prints these exports.
 3. **Provision.** `bash ./out/<dir>/provision.sh`.
 4. **Copy the data.** Configure the two rclone remotes named in `rclone/migrate.sh`, then run it.

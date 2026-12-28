@@ -616,3 +616,86 @@ func TestPrepareRefusesAnUnsafeEgressEntry(t *testing.T) {
 		t.Error("valid entries were refused")
 	}
 }
+
+// writeJSON marshals v into a file under t.TempDir and returns its path.
+func writeJSON(t *testing.T, name string, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(p, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// askOnlySnapshot is a zone whose report holds two ASKs (dnssec-ds-update,
+// min-tls-floor) and no MANUAL: no proxied host, so no edge-cache item.
+func askOnlySnapshot(t *testing.T) string {
+	t.Helper()
+	s := cf.Snapshot{SchemaVersion: 2}
+	s.Zone.Name = "ask.test"
+	s.Settings.DNSSEC = "active"
+	s.Settings.SSL = "full"
+	s.Settings.MinTLSVersion = "1.0"
+	s.DNSRecords = []cf.DNSRecord{{Type: "A", Name: "www.ask.test", Content: "192.0.2.80", TTL: 300}}
+	return writeJSON(t, "snapshot.json", s)
+}
+
+// prepare exits 11 only for an ASK that --decisions leaves open, and names it.
+// Before, any ASK in the report gave 11, answered or not, and nothing said
+// which question was open.
+func TestPrepareExitCountsOnlyUnansweredAsks(t *testing.T) {
+	snap := askOnlySnapshot(t)
+	all := writeJSON(t, "all.json", map[string]string{"dnssec-ds-update": "yes", "min-tls-floor": "1.2"})
+	one := writeJSON(t, "one.json", map[string]string{"min-tls-floor": "1.2"})
+
+	var rc int
+	out := captureStderr(t, func() { rc = cmdPrepare([]string{snap, "--decisions", all, "--out", t.TempDir()}) })
+	if rc != 0 {
+		t.Errorf("every ASK answered: exit %d, want 0\n%s", rc, out)
+	}
+	out = captureStderr(t, func() { rc = cmdPrepare([]string{snap, "--decisions", one, "--out", t.TempDir()}) })
+	if rc != exitAsk {
+		t.Errorf("dnssec-ds-update unanswered: exit %d, want %d", rc, exitAsk)
+	}
+	if !strings.Contains(out, "dnssec-ds-update") || strings.Contains(out, "min-tls-floor") {
+		t.Errorf("stderr must name the open question and only it:\n%s", out)
+	}
+	// Preview (no --out) ends on the same gate.
+	captureStderr(t, func() { rc = cmdPrepare([]string{snap, "--decisions", one}) })
+	if rc != exitAsk {
+		t.Errorf("preview with an open ASK: exit %d, want %d", rc, exitAsk)
+	}
+}
+
+// Preview mode used to return 0 whatever the report said.
+func TestPreparePreviewExitsOnManual(t *testing.T) {
+	silence(t)
+	if rc := cmdPrepare([]string{fixture(t, "example.snapshot.json"), "--decisions", fixture(t, "example.decisions.json")}); rc != exitManual {
+		t.Errorf("preview of a zone with MANUAL items: exit %d, want %d", rc, exitManual)
+	}
+}
+
+// An answer outside its question's options is refused. Before, "Yes" was read
+// as "no": provision left the zone unsigned and said nothing.
+func TestAnswersOutsideTheOptionsAreRefused(t *testing.T) {
+	t.Setenv("PDNS_API_KEY", "test")
+	snap := askOnlySnapshot(t)
+	for _, v := range []string{"Yes", " yes", "true"} {
+		dec := writeJSON(t, "bad.json", map[string]string{"dnssec-ds-update": v, "min-tls-floor": "1.2"})
+		var rc int
+		out := captureStderr(t, func() { rc = cmdPrepare([]string{snap, "--decisions", dec, "--out", t.TempDir()}) })
+		if rc != exitUsage || !strings.Contains(out, "is not one of: yes, no") {
+			t.Errorf("dnssec-ds-update=%q: exit %d, want %d with the options named\n%s", v, rc, exitUsage, out)
+		}
+		captureStderr(t, func() {
+			rc = cmdProvision([]string{"--snapshot", snap, "--decisions", dec, "--pdns-url", "http://127.0.0.1:1"})
+		})
+		if rc != exitUsage {
+			t.Errorf("provision with dnssec-ds-update=%q: exit %d, want %d", v, rc, exitUsage)
+		}
+	}
+}

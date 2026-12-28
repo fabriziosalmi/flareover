@@ -45,8 +45,6 @@ Every element gets exactly one verdict. **AUTO** = a proven equivalent is genera
 | `dns` | `powerdns` | Proxied (orange-cloud) record hides the true origin behind Cloudflare; the new edge needs the real backend address. |
 | `dnssec` | `powerdns` | DNSSEC is active. PowerDNS can sign the zone, but the DS record at the registrar must be replaced during cutover or resolution breaks. |
 | `ip-access` | `caddy-waf` | Challenge modes have no faithful caddy-waf equivalent (there is no interactive challenge). Treating as a hard block changes behavior for legitimate users. |
-| `r2` | `garage` | R2 bucket → Garage bucket on your own VPS (S3-compatible; see `flareover storage` for what Garage does and does not reproduce). Bucket + data copy is deterministic; application code that binds to R2 must be repointed by hand. |
-| `redirect` | `caddy` | Redirect target is expression-derived (built from request fields). Caddy can template many of these, but not all Cloudflare functions have equivalents. |
 | `tls` | `caddy` | SSL Flexible means Cloudflare→origin is plaintext HTTP. That is insecure and often reflects an origin with no TLS. Confirm the intended origin scheme. |
 | `tls` | `caddy` | SSL Full (strict) verifies the origin certificate, but a Cloudflare Origin CA cert is trusted only by Cloudflare: a self-hosted Caddy edge cannot verify it. Reproduce the verified edge→origin link with a replacement origin cert, or accept an encrypted-but-unverified link (a downgrade from strict). |
 | `ua-block` | `caddy-waf` | User-Agent challenge has no faithful caddy-waf equivalent (no interactive challenge); a hard block would change behavior for real users. |
@@ -60,6 +58,8 @@ Every element gets exactly one verdict. **AUTO** = a proven equivalent is genera
 | `cache` | Page Rule cache settings (cache_level, edge_cache_ttl, browser_cache_ttl) are not reproduced. The new edge caches nothing: flareover generates no cache, because a zone-wide cache stores HTML and can serve one user's logged-in page to another. If the origin needs one, add it by hand, scoped to static paths (the Caddy build carries the souin module). |
 | `config-rule` | Config Rule (Caddy-mappable once a Config-Rule generator exists: automatic_https_rewrites; provider-only edge features with no supported equivalent yet: email_obfuscation). |
 | `email` | Cloudflare Email Routing (3 rules) requires standing up mail-forwarding infrastructure; not deterministically mappable. |
+| `r2` | R2 bucket: prepare generates nothing for it. Run `flareover storage --extract-r2` to classify the bucket and generate the bucket and data-copy scripts; application code that binds to R2 must be repointed by hand. |
+| `redirect` | Redirect target is built from request fields by a Cloudflare expression; flareover generates no redirect for it. Recreate it by hand as a Caddy redir with placeholders ({host}, {uri}, {path}, {query}). |
 | `scrape-shield` | Provider-only edge feature: no supported equivalent yet; it is not carried over. Replicate it at the origin/app if you need it. |
 | `snippet` | Snippet is arbitrary edge code (like a small Worker): no deterministic config mapping; port by hand. |
 | `transform` | Automatic HTTPS Rewrites rewrites http:// asset links in response bodies; Caddy's default build has no equivalent (it would need a response-body replace plugin): reproduce it at the origin/app. |

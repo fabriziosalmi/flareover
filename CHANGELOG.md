@@ -30,6 +30,34 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### Fixed: an answered ASK no longer holds up the exit code, and every answer is checked
+
+- **`prepare` and `storage` exited 11 with every question answered**, and
+  printed nothing about it: they counted the ASK findings in the report, not
+  the ones `--decisions` leaves open. They now exit 11 only for an unanswered
+  question, and list each one on stderr with its id and the default that was
+  used. Measured on a zone with two ASKs: both answered, exit 11 before and 0
+  now; one answered, exit 11 with `dnssec-ds-update` named.
+- **The preview (`prepare` without `--out`) exited 0** whatever the report
+  said. It now ends on the same codes as a written run (10 on the example
+  fixture, which has MANUAL items).
+- **An answer outside its options was read as the default.** The generators
+  compare answers to the exact option strings, so `"dnssec-ds-update": "Yes"`
+  meant no: `provision` left the zone unsigned and said nothing. `prepare`,
+  `provision` and `storage` now refuse such an answer (exit 2) and name the
+  allowed values, and an interactive `resolve` asks again instead of writing
+  it to the lock (before, `Yes` and `1.5` were written as typed).
+- **Two questions changed nothing.** `redirect-template:*` offered to
+  "attempt a Caddy template" for a redirect whose target is built by an
+  expression, and `r2-migrate:*` offered to copy an R2 bucket; no generator
+  read either answer. With the exit code above, answering them would have
+  given exit 0 for something that was never generated, so both are MANUAL
+  now: the redirect is recreated by hand, the bucket goes through
+  `flareover storage`. A `decisions.lock` that still carries these keys gets
+  a warning that they match no question. A test now builds the plan once per
+  option of every question kind and fails if the answers build the same plan
+  everywhere.
+
 ### Fixed: the egress script enforces default-deny and can be re-run
 
 Measured against secure-proxy-manager v3.45.4, the generated

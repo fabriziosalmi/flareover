@@ -30,6 +30,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -388,10 +389,23 @@ func cmdResolve(args []string) int {
 				hint = " (default " + q.Default + ")"
 			}
 			fmt.Fprintf(os.Stderr, "\n%s %s\n  %s [%s]%s: ", f.Kind, f.Name, q.Prompt, strings.Join(q.Options, "/"), hint)
-			line, _ := reader.ReadString('\n')
-			ans = strings.TrimSpace(line)
-			if ans == "" {
-				ans = q.Default
+			fixed := len(q.Options) > 0 && !strings.HasPrefix(q.Options[0], "<")
+			for {
+				line, err := reader.ReadString('\n')
+				ans = strings.TrimSpace(line)
+				if ans == "" {
+					ans = q.Default
+				}
+				// prepare refuses an answer outside the options, so it is
+				// asked again here rather than written into the lock.
+				if !fixed || ans == "" || slices.Contains(q.Options, ans) {
+					break
+				}
+				if err != nil {
+					ans = ""
+					break
+				}
+				fmt.Fprintf(os.Stderr, "  %q is not one of %s: ", ans, strings.Join(q.Options, "/"))
 			}
 		} else {
 			ans = q.Default
@@ -648,14 +662,18 @@ func cmdStorage(args []string) int {
 	}
 	opts := objstore.GenOptions{MinIOAlias: alias, MinIOEndpoint: endpoint, Dest: dest, Region: region}
 	rep := objstore.ClassifyFor(snap, opts)
+	storageDecisions, err := loadDecisions(decisionsPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "flareover storage: %v\n", err)
+		return 1
+	}
+	if code := checkDecisions("storage", storageDecisions, rep); code != 0 {
+		return code
+	}
 	fmt.Print(rep.Text())
 
 	if outDir != "" {
-		decisions, err := loadDecisions(decisionsPath)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "flareover storage: %v\n", err)
-			return 1
-		}
+		decisions := storageDecisions
 		if dest == "aruba" && endpoint == "" {
 			fmt.Fprintln(os.Stderr, "flareover storage: --dest aruba needs --minio-endpoint <your Aruba Service Point URL> (Aruba's S3 endpoint is account-specific: copy it from the Object Storage account page; it is never guessed)")
 			return 2
@@ -685,14 +703,7 @@ func cmdStorage(args []string) int {
 			return 1
 		}
 	}
-	c := rep.Counts()
-	if c[report.Manual] > 0 {
-		return exitManual
-	}
-	if c[report.Ask] > 0 {
-		return exitAsk
-	}
-	return 0
+	return verdictExit(rep, storageDecisions, "storage")
 }
 
 // cmdExecute orchestrates the migration phases with a live progress display,
@@ -983,7 +994,9 @@ func cmdProvision(args []string) int {
 	}
 	warnPlaintextTarget("provision", "--pdns-url", pdnsURL)
 	warnPlaintextTarget("provision", "--certmate-url", cmURL)
-	reportUnknownDecisions("provision", decisions, classify.Classify(snap))
+	if code := checkDecisions("provision", decisions, classify.Classify(snap)); code != 0 {
+		return code
+	}
 	built, err := plan.Build(snap, plan.Options{Decisions: decisions, CA: ca, OriginCA: originCA, EdgeIP: edgeIP})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "flareover provision: %v\n", err)
@@ -1370,7 +1383,9 @@ func cmdPrepare(args []string) int {
 	// runbook and the MANUAL summary printed at the end, and computing it once
 	// keeps the two from disagreeing.
 	rep := classify.Classify(snap)
-	reportUnknownDecisions("prepare", decisions, rep)
+	if code := checkDecisions("prepare", decisions, rep); code != 0 {
+		return code
+	}
 	built, err := plan.Build(snap, plan.Options{
 		EdgeIP: edgeIP, CA: ca, OriginCA: originCA, Decisions: decisions,
 		EgressDeny: egressDeny, EgressAllow: egAllow, EgressSSLBump: egressSSLBump,
@@ -1463,7 +1478,7 @@ func cmdPrepare(args []string) int {
 				return 1
 			}
 		}
-		return 0
+		return verdictExit(rep, decisions, "prepare")
 	}
 	// The runbook is part of the artifact set, not an afterthought: adding it
 	// here means every file this command produces goes through one atomic,
@@ -1483,20 +1498,49 @@ func cmdPrepare(args []string) int {
 		return 1
 	}
 
-	// Same verdict gate `assess` and `storage` already apply. The artifacts are
-	// written either way — they are the AUTO plus answered-ASK surface and they
-	// are correct — but the exit code has to say that this migration is not
-	// complete, because a MANUAL item is a control the generated stack does not
-	// reproduce and somebody has to act on it by hand.
-	c := rep.Counts()
-	if c[report.Manual] > 0 {
-		printManual(rep, "prepare")
+	// The artifacts are written either way (they are the AUTO plus answered-ASK
+	// surface and they are correct), but the exit code has to say that this
+	// migration is not complete.
+	return verdictExit(rep, decisions, "prepare")
+}
+
+// verdictExit is the gate prepare and storage end on. A MANUAL item is a
+// control the generated stack does not reproduce: exit 10, listed. An ASK
+// with no answer in --decisions was generated from its default: exit 11,
+// listed with its question id. An ASK that was answered is settled and does
+// not hold the exit code up.
+func verdictExit(rep report.Report, decisions map[string]string, phase string) int {
+	if rep.Counts()[report.Manual] > 0 {
+		printManual(rep, phase)
 		return exitManual
 	}
-	if c[report.Ask] > 0 {
-		return exitAsk
+	open := unanswered(rep, decisions)
+	if len(open) == 0 {
+		return 0
 	}
-	return 0
+	fmt.Fprintf(os.Stderr, "\nflareover %s: %d ASK item(s) have no answer in --decisions; their default was used:\n", phase, len(open))
+	for _, f := range open {
+		id, def := "(no question)", ""
+		if f.Question != nil {
+			id, def = f.Question.ID, f.Question.Default
+		}
+		fmt.Fprintf(os.Stderr, "  ? %-14s %s\n     %s (default %q)\n", f.Kind, f.Name, id, def)
+	}
+	return exitAsk
+}
+
+// unanswered returns the ASK findings that --decisions does not settle.
+func unanswered(rep report.Report, decisions map[string]string) []report.Finding {
+	var open []report.Finding
+	for _, f := range rep.Sorted() {
+		if f.Verdict != report.Ask {
+			continue
+		}
+		if f.Question == nil || strings.TrimSpace(decisions[f.Question.ID]) == "" {
+			open = append(open, f)
+		}
+	}
+	return open
 }
 
 // printManual lists the MANUAL findings on stderr so the operator sees what the
@@ -1898,6 +1942,35 @@ func checkEdgeIP(verb, v string) error {
 		return fmt.Errorf("flareover %s: --edge-ip %q is IPv6; the de-proxied records are emitted as A records, so this edge needs an IPv4 address", verb, v)
 	}
 	return nil
+}
+
+// checkDecisions refuses an answer that is not one of its question's options
+// (exit 2), then warns about keys that match no question. The generators
+// compare answers to the exact option strings, so "Yes" or " yes" would
+// otherwise be read as a silent "no" (provision would leave the zone
+// unsigned), and "HTTPS" for flexible-origin-scheme would stop at plan
+// validation as "this is a bug". Questions whose options are
+// a placeholder such as "<host:port>" take free text and are checked where
+// the value is used.
+func checkDecisions(verb string, decisions map[string]string, rep report.Report) int {
+	bad := false
+	for _, f := range rep.Sorted() {
+		q := f.Question
+		if q == nil || len(q.Options) == 0 || strings.HasPrefix(q.Options[0], "<") {
+			continue
+		}
+		v, ok := decisions[q.ID]
+		if !ok || strings.TrimSpace(v) == "" || slices.Contains(q.Options, v) {
+			continue
+		}
+		fmt.Fprintf(os.Stderr, "flareover %s: decisions %q = %q is not one of: %s\n", verb, q.ID, v, strings.Join(q.Options, ", "))
+		bad = true
+	}
+	if bad {
+		return exitUsage
+	}
+	reportUnknownDecisions(verb, decisions, rep)
+	return 0
 }
 
 // reportUnknownDecisions names answers that matched no question in this
