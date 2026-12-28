@@ -65,7 +65,8 @@ Generate the target-stack artifacts (Caddyfile, caddy-waf rules, PowerDNS zone, 
 | Flag | Effect |
 |------|--------|
 | `--decisions <file>` | JSON map of ASK question id → answer (`decisions.lock`) |
-| `--edge-ip <ip>` | Public IP of the new Caddy edge (proxied records repoint here) |
+| `--edge-ip <ip>` | Public IPv4 of the new Caddy edge (proxied records repoint here) |
+| `--edge-ip6 <ip>` | Public IPv6 of the edge: every proxied host also gets an `AAAA` here. Without it the hosts are published over IPv4 only, and `prepare` says so |
 | `--ca <name>` | Default cert CA: `letsencrypt` (default) \| `actalis` (EU CA: one certificate per host, no wildcard; a proxied `*.<zone>` host is refused with exit 2) |
 | `--origin-ca <path>` | PEM CA that Caddy trusts to verify the origin when SSL was **Full (strict)** and you answered `origin-verify=verify` with a private replacement origin cert (→ `tls_trusted_ca_certs`). Omit if the replacement origin cert is publicly trusted. |
 | `--stack <id>` | Target stack profile (default: `caddy`) |
@@ -96,7 +97,8 @@ Stand the target up via APIs (DNS zone + DNSSEC, CertMate DNS-01 certs).
 | Flag | Effect |
 |------|--------|
 | `--snapshot <file>` / `--decisions <file>` | Inputs |
-| `--edge-ip <ip>` | The edge IP proxied records point at |
+| `--edge-ip <ip>` | The edge IPv4 proxied records point at |
+| `--edge-ip6 <ip>` | The edge IPv6: an `AAAA` beside each of those records |
 | `--pdns-url <url>` | Self-hosted PowerDNS API (auth: `PDNS_API_KEY` env) |
 | `--dns <id>` | Managed DNS target instead of PowerDNS: see [DNS Targets](/docs/dns-targets/) |
 | `--nameservers a,b` | The zone's apex NS (and SOA primary), to publish at the registrar. Required with `--dns powerdns`: host names, not IP addresses |

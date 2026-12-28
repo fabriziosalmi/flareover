@@ -30,6 +30,20 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### Fixed: proxied hosts no longer lose IPv6 without a word
+
+Behind Cloudflare a proxied host answers over IPv6 too (Cloudflare's IPv6
+compatibility is on by default). flareover published only an A to the edge,
+for proxied AAAA records as well, and said nothing. Now:
+
+- `prepare` and `provision` take `--edge-ip6 <addr>`: each proxied host also
+  gets an AAAA to the edge. Measured on PowerDNS 4.9.17: both hosts answer
+  AAAA `2001:db8::10`, `check-zone` 0 errors.
+- Without it, both print that the proxied hosts are published over IPv4
+  only.
+- `--edge-ip6` must be an IPv6 address: an IPv4, a zoned (`fe80::1%en0`) or
+  an IPv4-mapped address is refused with exit 2.
+
 ### Fixed: record types flareover does not render are MANUAL, not copied
 
 Every DNS type other than A, AAAA, CNAME, NS, MX, SRV, TXT and CAA was AUTO

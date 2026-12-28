@@ -26,6 +26,9 @@ type Options struct {
 	// EdgeIP is the public address of the new Caddy edge; proxied records are
 	// repointed here. Empty yields a clearly-marked placeholder in the zone.
 	EdgeIP string
+	// EdgeIP6 is the edge's public IPv6 address. When set, every de-proxied
+	// host also gets an AAAA to it; when empty the edge is IPv4-only.
+	EdgeIP6 string
 	// CA is the default certificate authority ("letsencrypt" | "actalis").
 	CA string
 	// OriginCA is a PEM path Caddy trusts when verifying the origin (Full strict
@@ -200,6 +203,11 @@ func buildDNS(s cf.Snapshot, opts Options) ir.DNSZone {
 			z.Records = append(z.Records, ir.DNSRecord{
 				Type: "A", Name: rec.Name, Content: opts.edge(), TTL: normalizeTTL(rec.TTL),
 			})
+			if v6 := strings.TrimSpace(opts.EdgeIP6); v6 != "" {
+				z.Records = append(z.Records, ir.DNSRecord{
+					Type: "AAAA", Name: rec.Name, Content: v6, TTL: normalizeTTL(rec.TTL),
+				})
+			}
 			continue
 		}
 		if rec.FlattenedApexCNAME(s.Zone.Name) || !rec.MappedType() {
