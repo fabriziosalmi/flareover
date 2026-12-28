@@ -189,7 +189,7 @@ measured against Garage v2.4.1, and the `deploy/` smoke job runs `garage-init.sh
 round trip on every change to `deploy/`.
 
 **Honest tiering of the managed adapters.** The five above are *live-proven* (Tier A). The managed
-DNS backends beyond PowerDNS, **Scaleway · OVH · Gandi · Leaseweb · Hetzner** (EU-owned) and **Route 53
+DNS backends beyond PowerDNS, **Scaleway · OVH · Gandi · Leaseweb** (EU-owned) and **Route 53
 · Cloud DNS · Azure** (US-operated), and the S3 destinations other than Garage (**MinIO** with the current AWS CLI scripts, **Scaleway ·
 OVH · Contabo · Aruba**), plus the `terraform/hetzner/` edge module, are *Tier B*: verified against each vendor's
 documented API and `httptest`/`terraform validate`, **not yet exercised against the live service**.

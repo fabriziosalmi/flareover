@@ -1,6 +1,6 @@
 ---
 title: "DNS Targets"
-description: "Move Cloudflare DNS to self-hosted PowerDNS or a managed provider (bunny.net, Scaleway, OVH, Gandi, Leaseweb, Hetzner, Route 53, Cloud DNS, Azure), with DNSSEC."
+description: "Move Cloudflare DNS to self-hosted PowerDNS or a managed provider (bunny.net, Scaleway, OVH, Gandi, Leaseweb, Route 53, Cloud DNS, Azure), with DNSSEC."
 ---
 
 Authoritative DNS is the one swappable part of the target stack: self-host it, or point `--dns` at a managed provider. The de-proxied records map deterministically either way (a shared BIND renderer serializes them), and every provisioner is **idempotent**: re-running converges with no duplicate records.
@@ -22,7 +22,12 @@ All credentials come from the **environment**, never the command line.
 | **OVHcloud** | `ovh` | REPLACE per rrset + zone refresh (stdlib signed auth) | `OVH_APPLICATION_KEY`, `OVH_APPLICATION_SECRET`, `OVH_CONSUMER_KEY` |
 | **Gandi** | `gandi` | Idempotent PUT per rrset (LiveDNS) | `GANDI_PAT` |
 | **Leaseweb** | `leaseweb` | Delete-then-create REPLACE | `LEASEWEB_API_KEY` |
-| **Hetzner** | `hetzner` | Create-if-absent per record | `HETZNER_DNS_TOKEN` |
+
+Hetzner DNS is no longer supported. Hetzner retired the DNS Console API the
+`hetzner` backend used (`dns.hetzner.com/api/v1` now redirects to the console)
+and moved DNS to the Hetzner Cloud API, which flareover does not map.
+`--dns hetzner` is refused with that reason. Hetzner Cloud servers as an edge
+(`--edge-provider`, `terraform/hetzner/`) are unaffected.
 
 ## Pointing a backend somewhere else
 
@@ -38,7 +43,6 @@ at a sandbox.
 | OVHcloud | `OVH_ENDPOINT` | API base URL (default `https://eu.api.ovh.com/1.0`) |
 | Gandi | `GANDI_ENDPOINT` | LiveDNS base URL |
 | Leaseweb | `LEASEWEB_ENDPOINT` | API base URL |
-| Hetzner | `HETZNER_DNS_ENDPOINT` | API base URL |
 | Route 53 | `AWS_ENDPOINT_URL_ROUTE53` | API endpoint |
 | Cloud DNS | `CLOUDDNS_ENDPOINT` · `GOOGLE_TOKEN_URI` | API base URL · OAuth token endpoint |
 | Azure DNS | `AZURE_ARM_ENDPOINT` · `AZURE_AUTH_HOST` | ARM base URL · AAD login host |
@@ -79,11 +83,11 @@ These live under US CLOUD Act / FISA reach. flareover offers them as the pragmat
 
 ```bash
 # 1. Preview the zone that will be applied
-flareover prepare zone.snapshot.json --decisions decisions.lock --dns hetzner --out ./out
+flareover prepare zone.snapshot.json --decisions decisions.lock --dns scaleway --out ./out
 
 # 2. Apply it live (creds in the environment)
-export HETZNER_DNS_TOKEN=…
-flareover provision --snapshot zone.snapshot.json --decisions decisions.lock --dns hetzner
+export SCW_SECRET_KEY=… SCW_DEFAULT_PROJECT_ID=…
+flareover provision --snapshot zone.snapshot.json --decisions decisions.lock --dns scaleway
 #    → prints the delegation nameservers; set them at your registrar, then let old TTLs expire.
 ```
 

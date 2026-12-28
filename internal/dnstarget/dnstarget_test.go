@@ -65,6 +65,12 @@ func TestUnknownTargetIsRefused(t *testing.T) {
 // selectable and then produce nothing.
 func TestEveryTargetHasAGenerator(t *testing.T) {
 	for _, tg := range All() {
+		if tg.Retired != "" {
+			if tg.Generator != nil || tg.NewProvisioner != nil {
+				t.Errorf("%q is retired but still generates or provisions", tg.Key)
+			}
+			continue
+		}
 		if tg.Generator == nil {
 			t.Errorf("%q has no generator", tg.Key)
 			continue
@@ -112,7 +118,6 @@ func TestMissingCredentialsAreNamed(t *testing.T) {
 		"ovh":      {"OVH_APPLICATION_KEY", "OVH_APPLICATION_SECRET", "OVH_CONSUMER_KEY"},
 		"gandi":    {"GANDI_PAT"},
 		"leaseweb": {"LEASEWEB_API_KEY"},
-		"hetzner":  {"HETZNER_DNS_TOKEN"},
 		"route53":  {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"},
 		"azure":    {"AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "AZURE_SUBSCRIPTION_ID", "AZURE_RESOURCE_GROUP"},
 		"clouddns": {"GOOGLE_APPLICATION_CREDENTIALS"},

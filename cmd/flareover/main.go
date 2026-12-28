@@ -935,6 +935,10 @@ func cmdProvision(args []string) int {
 		fmt.Fprintf(os.Stderr, "%v\n", dnstarget.UnknownError("provision", dnsTarget))
 		return 2
 	}
+	if dnsT.Retired != "" {
+		fmt.Fprintf(os.Stderr, "flareover provision: --dns %s is no longer supported: %s\n", dnsT.Key, dnsT.Retired)
+		return 2
+	}
 	// An explicit --dns naming a generate-only backend is a real request the
 	// tool cannot honour; say so, rather than reporting it as unknown.
 	if dnsTarget != "" && dnsT.GenerateOnly() {
@@ -952,7 +956,7 @@ func cmdProvision(args []string) int {
 	}
 	if !dnsT.Sovereign {
 		// Honest tier: never let a US-operated target pass as sovereign.
-		fmt.Fprintf(os.Stderr, "flareover provision: NOTE: %s. For EU sovereignty: --dns scaleway|ovh|gandi|leaseweb|hetzner (or bunny via `prepare --dns bunny` + apply.sh).\n", dnsT.Label)
+		fmt.Fprintf(os.Stderr, "flareover provision: NOTE: %s. For EU sovereignty: --dns scaleway|ovh|gandi|leaseweb (or bunny via `prepare --dns bunny` + apply.sh).\n", dnsT.Label)
 	}
 
 	if ca == "" {
@@ -1315,6 +1319,10 @@ func cmdPrepare(args []string) int {
 	dnsT, ok := dnstarget.Lookup(dnsTarget)
 	if !ok {
 		fmt.Fprintf(os.Stderr, "%v\n", dnstarget.UnknownError("prepare", dnsTarget))
+		return 2
+	}
+	if dnsT.Retired != "" {
+		fmt.Fprintf(os.Stderr, "flareover prepare: --dns %s is no longer supported: %s\n", dnsT.Key, dnsT.Retired)
 		return 2
 	}
 	profile.DNS = dnsT.Generator
