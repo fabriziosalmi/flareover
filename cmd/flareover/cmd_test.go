@@ -759,3 +759,25 @@ func TestProvisionAsksCertMateForWhatActalisIssues(t *testing.T) {
 		}
 	}
 }
+
+// --edge-ip6 must be an IPv6 address (it becomes the content of an AAAA),
+// and without it prepare says the proxied hosts lose IPv6.
+func TestEdgeIPv6IsCheckedAndItsAbsenceIsSaid(t *testing.T) {
+	snap, dec := fixture(t, "example.snapshot.json"), fixture(t, "example.decisions.json")
+	for _, bad := range []string{"203.0.113.10", "fe80::1%en0", "::ffff:192.0.2.1", "nope"} {
+		silence(t)
+		if rc := cmdPrepare([]string{snap, "--decisions", dec, "--edge-ip6", bad}); rc != exitUsage {
+			t.Errorf("--edge-ip6 %q: exit %d, want %d", bad, rc, exitUsage)
+		}
+	}
+	out := captureStderr(t, func() { cmdPrepare([]string{snap, "--decisions", dec, "--out", t.TempDir()}) })
+	if !strings.Contains(out, "IPv4 only") {
+		t.Errorf("no IPv4-only note without --edge-ip6:\n%s", out)
+	}
+	out = captureStderr(t, func() {
+		cmdPrepare([]string{snap, "--decisions", dec, "--edge-ip6", "2001:db8::10", "--out", t.TempDir()})
+	})
+	if strings.Contains(out, "IPv4 only") {
+		t.Errorf("IPv4-only note printed with --edge-ip6 set:\n%s", out)
+	}
+}

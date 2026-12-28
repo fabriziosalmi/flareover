@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
@@ -44,6 +45,7 @@ import (
 	"github.com/fabriziosalmi/flareover/internal/dnstarget"
 	"github.com/fabriziosalmi/flareover/internal/doctor"
 	"github.com/fabriziosalmi/flareover/internal/guard"
+	"github.com/fabriziosalmi/flareover/internal/ir"
 	"github.com/fabriziosalmi/flareover/internal/objstore"
 	"github.com/fabriziosalmi/flareover/internal/parity"
 	"github.com/fabriziosalmi/flareover/internal/plan"
@@ -128,7 +130,8 @@ GUARD FLAGS
 
 PREPARE FLAGS
   --decisions <file>   JSON map of ASK question id -> answer (decisions.lock)
-  --edge-ip <ip>       public IP of the new Caddy edge (proxied records repoint here)
+  --edge-ip <ip>       public IPv4 of the new Caddy edge (proxied records repoint here)
+  --edge-ip6 <ip>      public IPv6 of the edge: proxied records also get an AAAA here
   --ca <name>          default cert CA: letsencrypt (default) | actalis (no wildcard: one cert per host)
   --origin-ca <path>   PEM CA Caddy trusts to verify the origin when SSL was
                        Full (strict) and you answered origin-verify=verify with a
@@ -905,7 +908,7 @@ func cmdPresent(args []string) int {
 // target credentials); it never touches the source or the registrar. This is
 // the auto-provision step that closes the gap between "generate" and "done".
 func cmdProvision(args []string) int {
-	var snapPath, decisionsPath, nsList, edgeIP string
+	var snapPath, decisionsPath, nsList, edgeIP, edgeIP6 string
 	var pdnsURL, cmURL, cmToken, ca, originCA, cmAccount, cmDNS, dnsTarget, certOut string
 
 	// The refusal comes first and by name: these two used to be accepted, and a
@@ -921,6 +924,7 @@ func cmdProvision(args []string) int {
 		str("--snapshot", &snapPath).
 		str("--decisions", &decisionsPath).
 		str("--edge-ip", &edgeIP).
+		str("--edge-ip6", &edgeIP6).
 		str("--nameservers", &nsList).
 		str("--dns", &dnsTarget).
 		str("--pdns-url", &pdnsURL).
@@ -989,6 +993,10 @@ func cmdProvision(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return exitUsage
 	}
+	if err := checkEdgeIP6("provision", edgeIP6); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return exitUsage
+	}
 	ca = strings.ToLower(strings.TrimSpace(ca))
 	if err := checkCA("provision", ca); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -999,11 +1007,12 @@ func cmdProvision(args []string) int {
 	if code := checkDecisions("provision", decisions, classify.Classify(snap)); code != 0 {
 		return code
 	}
-	built, err := plan.Build(snap, plan.Options{Decisions: decisions, CA: ca, OriginCA: originCA, EdgeIP: edgeIP})
+	built, err := plan.Build(snap, plan.Options{Decisions: decisions, CA: ca, OriginCA: originCA, EdgeIP: edgeIP, EdgeIP6: edgeIP6})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "flareover provision: %v\n", err)
 		return buildExit(err)
 	}
+	noteIPv4Only("provision", built, edgeIP6)
 
 	pr := render.NewProgress(os.Stdout, []string{"DNS zone", "Certificates (DNS-01)"},
 		render.Enabled(os.Stdout), render.IsTTY(os.Stdout))
@@ -1298,13 +1307,14 @@ func cmdGuard(args []string) int {
 }
 
 func cmdPrepare(args []string) int {
-	var path, decisionsPath, edgeIP, ca, originCA, stackID, dnsTarget, outDir, blocklists, egressAllow, edgeProvider string
+	var path, decisionsPath, edgeIP, edgeIP6, ca, originCA, stackID, dnsTarget, outDir, blocklists, egressAllow, edgeProvider string
 	var meshEdges []string
 	var egressDeny, egressSSLBump, doValidate, rotateMeshKeys bool
 	if !newFlagSet("prepare").
 		arg(&path).
 		str("--decisions", &decisionsPath).
 		str("--edge-ip", &edgeIP).
+		str("--edge-ip6", &edgeIP6).
 		str("--ca", &ca).
 		str("--origin-ca", &originCA).
 		str("--stack", &stackID).
@@ -1337,6 +1347,10 @@ func cmdPrepare(args []string) int {
 		return 1
 	}
 	if err := checkEdgeIP("prepare", edgeIP); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return exitUsage
+	}
+	if err := checkEdgeIP6("prepare", edgeIP6); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return exitUsage
 	}
@@ -1390,13 +1404,14 @@ func cmdPrepare(args []string) int {
 		return code
 	}
 	built, err := plan.Build(snap, plan.Options{
-		EdgeIP: edgeIP, CA: ca, OriginCA: originCA, Decisions: decisions,
+		EdgeIP: edgeIP, EdgeIP6: edgeIP6, CA: ca, OriginCA: originCA, Decisions: decisions,
 		EgressDeny: egressDeny, EgressAllow: egAllow, EgressSSLBump: egressSSLBump,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "flareover prepare: %v\n", err)
 		return buildExit(err)
 	}
+	noteIPv4Only("prepare", built, edgeIP6)
 	arts, err := profile.Generate(built)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "flareover prepare: %v\n", err)
@@ -1953,6 +1968,28 @@ func warnPlaintextTarget(verb, flag, raw string) {
 // operator was invited to review in git and then apply, with the blast radius
 // of every migrated hostname, and the failure appearing at resolution time
 // rather than at parse time.
+// checkEdgeIP6 validates --edge-ip6, the content of every de-proxied AAAA.
+func checkEdgeIP6(verb, v string) error {
+	if strings.TrimSpace(v) == "" {
+		return nil
+	}
+	ip, err := netip.ParseAddr(v)
+	if err != nil || !ip.Is6() || ip.Is4In6() || ip.Zone() != "" {
+		return fmt.Errorf("flareover %s: --edge-ip6 %q is not an IPv6 address", verb, v)
+	}
+	return nil
+}
+
+// noteIPv4Only says, when the edge has no IPv6, that the hosts it serves
+// lose it: Cloudflare's proxy answers AAAA for proxied hosts (IPv6
+// compatibility is on by default), and only an A to the edge is published.
+func noteIPv4Only(verb string, p ir.Plan, edgeIP6 string) {
+	if strings.TrimSpace(edgeIP6) != "" || len(p.Sites) == 0 {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "flareover %s: NOTE: the %d proxied host(s) are published over IPv4 only (an A to the edge, no AAAA); behind Cloudflare they also answered over IPv6. Pass --edge-ip6 <the edge's IPv6> to keep it.\n", verb, len(p.Sites))
+}
+
 func checkEdgeIP(verb, v string) error {
 	if strings.TrimSpace(v) == "" {
 		return nil // optional: the plan emits EDGE_IP_PLACEHOLDER instead
@@ -1962,9 +1999,7 @@ func checkEdgeIP(verb, v string) error {
 		return fmt.Errorf("flareover %s: --edge-ip %q is not an IP address", verb, v)
 	}
 	if ip.To4() == nil {
-		// Proxied records are re-pointed as A records; an AAAA edge would need
-		// the generator to emit AAAA, which it does not.
-		return fmt.Errorf("flareover %s: --edge-ip %q is IPv6; the de-proxied records are emitted as A records, so this edge needs an IPv4 address", verb, v)
+		return fmt.Errorf("flareover %s: --edge-ip %q is IPv6; --edge-ip takes the edge's IPv4 address, --edge-ip6 its IPv6", verb, v)
 	}
 	return nil
 }
