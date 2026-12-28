@@ -1,0 +1,5 @@
+# client	method	path	user-agent	extra header or curl options	repeat	status	why
+# Always Use HTTPS off, plain-http answered "serve": Cloudflare serves plain HTTP; a Page Rule keeps /admin* on HTTPS.
+neutral	GET	http:/	Mozilla/5.0	-	1	200	plain HTTP is served, as Cloudflare does with Always Use HTTPS off
+neutral	GET	http:/admin/x	Mozilla/5.0	-	1	308	the Page Rule always_use_https pattern still redirects to HTTPS (Caddy's 308)
+neutral	GET	/	Mozilla/5.0	-	1	200	HTTPS is served

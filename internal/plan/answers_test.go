@@ -30,6 +30,7 @@ func TestEveryAnswerChangesThePlan(t *testing.T) {
 		"ssl-flex":   func(s *cf.Snapshot) { s.Settings.SSL = "flexible" },
 		"ssl-off":    func(s *cf.Snapshot) { s.Settings.SSL = "off" },
 		"tls-1.0":    func(s *cf.Snapshot) { s.Settings.MinTLSVersion = "1.0" },
+		"https-off":  func(s *cf.Snapshot) { s.Settings.AlwaysUseHTTPS = nil },
 		"challenge-rule": func(s *cf.Snapshot) {
 			s.Rulesets = append(s.Rulesets, cf.Ruleset{Phase: "http_request_firewall_custom", Rules: []cf.Rule{{
 				Description: "challenge wp-login", Expression: `http.request.uri.path eq "/wp-login.php"`,
@@ -102,7 +103,7 @@ func TestEveryAnswerChangesThePlan(t *testing.T) {
 	// The fixtures must keep reaching every question, or this test would pass
 	// by checking nothing.
 	want := []string{"challenge-as-block", "dnssec-ds-update", "enable-https", "flexible-origin-scheme",
-		"min-tls-floor", "origin-verify", "ua-challenge-as-block", "waf-challenge"}
+		"min-tls-floor", "origin-verify", "plain-http", "ua-challenge-as-block", "waf-challenge"}
 	var missing []string
 	for _, id := range want {
 		if !seen[id] {

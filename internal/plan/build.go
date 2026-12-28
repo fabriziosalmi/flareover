@@ -307,6 +307,7 @@ func buildSites(s cf.Snapshot, opts Options) []ir.Site {
 			Rewrites:  rewritesForSite(siteRewrites, rec.Name),
 			Redirects: redirectsForHost(s, rec.Name),
 		}
+		site.PlainHTTP, site.HTTPSOnly = plainHTTP(s, opts, rec.Name)
 		// Apply a host-scoped Origin Rule (host_header / origin / sni), if the
 		// classifier judged it faithfully mappable: same predicate, so what is
 		// reported AUTO is exactly what gets emitted here.
@@ -581,6 +582,36 @@ func rewritesForSite(all []ir.Rewrite, host string) []ir.Rewrite {
 		return out[i].To < out[j].To
 	})
 	return out
+}
+
+// plainHTTP decides whether host is also served over plain HTTP: only when
+// Always Use HTTPS is off and the operator answered plain-http "serve". A
+// Page Rule always_use_https on the host keeps its pattern redirecting; one
+// that covers the whole host keeps the host HTTPS-only.
+func plainHTTP(s cf.Snapshot, opts Options, host string) (bool, []string) {
+	if s.Settings.AlwaysUseHTTPS.On() {
+		return false, nil
+	}
+	if a, ok := opts.answer("plain-http"); !ok || a != "serve" {
+		return false, nil
+	}
+	var only []string
+	for _, pr := range s.PageRules {
+		if pr.Status != "active" || pageRuleHost(pr.Target) != host {
+			continue
+		}
+		// Cloudflare returns this action with a null value: present means on.
+		if _, on := pr.Actions["always_use_https"]; !on {
+			continue
+		}
+		p := pageRulePath(pr.Target)
+		if p == "/*" || p == "*" {
+			return false, nil
+		}
+		only = append(only, p)
+	}
+	sort.Strings(only)
+	return true, only
 }
 
 // redirectsForHost collects redirects that faithfully bind to a given host:

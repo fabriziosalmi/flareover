@@ -30,6 +30,24 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### Fixed: Always Use HTTPS off is a question, not a silent redirect
+
+With Always Use HTTPS off, Cloudflare serves plain HTTP. flareover reported
+nothing, and Caddy redirected every HTTP request to HTTPS (308) on its own,
+because every generated site has a certificate. It is now an ASK,
+`plain-http`:
+
+- `redirect` (the default, as for the TLS floor) keeps the redirect, now
+  stated.
+- `serve` adds an `http://<host>` block with the same handlers, without
+  `tls` (Caddy refuses it on a plain-HTTP listener) and without HSTS (RFC
+  6797 7.2). A Page Rule `always_use_https` on a path keeps redirecting that
+  path; one on the whole host keeps the host HTTPS-only.
+
+Measured in the conformance suite on the pinned Caddy, two new cases: with
+`serve`, `http://` 200, `http://.../admin/x` (Page Rule) 308, `https://` 200;
+with `redirect`, `http://` 308, `https://` 200.
+
 ### Fixed: proxied hosts no longer lose IPv6 without a word
 
 Behind Cloudflare a proxied host answers over IPv6 too (Cloudflare's IPv6

@@ -89,6 +89,27 @@ func renderSite(s ir.Site, waf ir.WAFPolicy, cert string) string {
 	if h := s.TLS.HSTS; h != nil {
 		fmt.Fprintf(&b, "\theader Strict-Transport-Security \"%s\"\n", hstsValue(h))
 	}
+	b.WriteString(renderSiteBody(s, waf))
+	b.WriteString("}\n")
+
+	// Always Use HTTPS off, answered "serve": the same site over plain HTTP.
+	// Caddy refuses a tls directive in a block that also listens on :80, so
+	// it is its own block, without tls and without HSTS (RFC 6797 7.2: not
+	// sent over plain HTTP). Page Rule always_use_https paths still redirect.
+	if s.PlainHTTP {
+		fmt.Fprintf(&b, "\nhttp://%s {\n", s.Host)
+		for _, p := range s.HTTPSOnly {
+			fmt.Fprintf(&b, "\tredir %s https://{host}{uri} 308\n", p)
+		}
+		b.WriteString(renderSiteBody(s, waf))
+		b.WriteString("}\n")
+	}
+	return b.String()
+}
+
+// renderSiteBody is everything in a site block after its TLS and HSTS lines.
+func renderSiteBody(s ir.Site, waf ir.WAFPolicy) string {
+	var b strings.Builder
 
 	// Header transforms: unscoped ops first (sorted so Match "" leads), then each
 	// path-scoped group under its own named matcher.
@@ -141,8 +162,6 @@ func renderSite(s ir.Site, waf ir.WAFPolicy, cert string) string {
 	}
 	// Reverse proxy to the de-proxied origin (catch-all).
 	b.WriteString(renderReverseProxy(s.Origin, ""))
-
-	b.WriteString("}\n")
 	return b.String()
 }
 
