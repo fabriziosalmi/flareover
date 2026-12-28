@@ -30,6 +30,23 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### Fixed: a CNAME at the zone apex no longer takes over the apex
+
+Cloudflare accepts a grey-clouded CNAME at the apex and flattens it into the
+target's addresses. flareover classified it AUTO and copied it into the zone.
+Measured on PowerDNS 4.9.17:
+
+- zone file (`prepare`, then `pdnsutil load-zone`): loaded, `check-zone`
+  reported "CNAME cname.test found, but other records with same label
+  exist", and the server answered the apex MX, TXT, NS and A queries with
+  the CNAME, so mail and SPF for the zone stopped resolving;
+- API (`provision`): the zone was refused, HTTP 422 "Conflicts with another
+  RRset".
+
+It is now MANUAL with the target named, and left out of the zone. The same
+zone now loads with 0 errors, answers MX and TXT with their own records, and
+`provision` creates it.
+
 ### Fixed: --ca actalis asks only for certificates Actalis issues
 
 Actalis issues no wildcard over ACME ("ACME cannot currently be purchased for

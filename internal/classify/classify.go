@@ -140,6 +140,10 @@ func classifyDNS(s cf.Snapshot, add func(report.Finding)) {
 			})
 			continue
 		}
+		if rec.FlattenedApexCNAME(s.Zone.Name) {
+			add(manual("dns", name, fmt.Sprintf("CNAME at the zone apex: Cloudflare flattens it into the addresses of %s. Standard DNS forbids a CNAME beside the apex SOA, NS, MX and TXT (PowerDNS answers CNAME to those queries, or refuses the zone), so it is not carried over: publish the target's A/AAAA at the apex, or an ALIAS record where the DNS provider supports one.", rec.Content)))
+			continue
+		}
 		// Grey-clouded / non-proxyable records transcribe 1:1 to PowerDNS.
 		add(report.Finding{
 			Kind: "dns", Name: name, Verdict: report.Auto, Target: "powerdns",
