@@ -3,7 +3,14 @@
 
 package validate
 
-import "testing"
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
 
 func TestZoneAcceptsValidZone(t *testing.T) {
 	zone := `; flareover zone
@@ -59,5 +66,72 @@ func TestCaddyfileNeverFalseFails(t *testing.T) {
 	}
 	if r.Ran != "" && r.Detail == "" {
 		t.Error("a check that ran should explain its outcome")
+	}
+}
+
+// fakeCaddy puts a caddy on PATH that lists the given modules and, on adapt,
+// fails unless every /etc/caddy/ path was moved under the folder it runs in
+// and the waf, certs and geoip folders exist there, the way caddy-waf needs
+// them while it parses. adaptRC forces the adapt exit code once those hold.
+func fakeCaddy(t *testing.T, modules string, adaptRC int) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fake")
+	}
+	bin := t.TempDir()
+	log := filepath.Join(bin, "calls")
+	script := fmt.Sprintf(`#!/bin/sh
+echo "$1" >> %q
+case "$1" in
+list-modules) printf '%%s\n' %s ;;
+adapt)
+  cfg="$5"
+  grep -q ' /etc/caddy/' "$cfg" && { echo "unstaged /etc/caddy path" >&2; exit 3; }
+  grep -q " $PWD/etc/caddy/waf/rules.json" "$cfg" || { echo "rules.json not under $PWD" >&2; exit 4; }
+  for d in waf certs geoip; do test -d "$PWD/etc/caddy/$d" || { echo "no $d dir" >&2; exit 5; }; done
+  [ %d -eq 0 ] || { echo "Error: adapt failed on purpose" >&2; exit %d; }
+  echo '{}' ;;
+*) echo "unexpected $1" >&2; exit 9 ;;
+esac
+`, log, modules, adaptRC, adaptRC)
+	if err := os.WriteFile(filepath.Join(bin, "caddy"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin:/bin")
+	return log
+}
+
+const wafCaddyfile = "example.com {\n\twaf {\n\t\trule_file /etc/caddy/waf/rules.json\n\t}\n\ttls /etc/caddy/certs/a/fullchain.pem /etc/caddy/certs/a/privkey.pem\n}\n"
+
+func TestCaddyfileAdaptsAStagedCopyWithTheWAFBuild(t *testing.T) {
+	fakeCaddy(t, "'http.handlers.reverse_proxy' 'http.handlers.waf'", 0)
+	r := Caddyfile([]byte(wafCaddyfile))
+	if r.Ran != "adapt" || !r.OK {
+		t.Fatalf("result %+v, want a passing adapt", r)
+	}
+}
+
+func TestCaddyfileReportsAnAdaptFailure(t *testing.T) {
+	fakeCaddy(t, "'http.handlers.waf'", 1)
+	r := Caddyfile([]byte(wafCaddyfile))
+	if r.Ran != "adapt" || r.OK || !strings.Contains(r.Detail, "adapt failed on purpose") {
+		t.Fatalf("result %+v, want a failed adapt with caddy's message", r)
+	}
+}
+
+// Without caddy-waf, caddy cannot parse the config and caddy fmt proves
+// nothing (measured: the same exit code on a correct and on a broken
+// Caddyfile): skipped, and nothing but list-modules runs.
+func TestCaddyfileSkipsWithoutTheWAFModule(t *testing.T) {
+	for _, mods := range []string{"'http.handlers.reverse_proxy' 'cache'", "'http.handlers.wafx' 'caddy.logging.waf'"} {
+		log := fakeCaddy(t, mods, 0)
+		r := Caddyfile([]byte(wafCaddyfile))
+		if !r.Skipped() || !strings.Contains(r.Detail, "caddy-waf") {
+			t.Errorf("modules %s: result %+v, want skipped naming caddy-waf", mods, r)
+		}
+		calls, _ := os.ReadFile(log)
+		if strings.TrimSpace(string(calls)) != "list-modules" {
+			t.Errorf("modules %s: caddy ran %q, want only list-modules", mods, calls)
+		}
 	}
 }

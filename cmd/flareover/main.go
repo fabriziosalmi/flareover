@@ -191,7 +191,8 @@ PREPARE FLAGS
   --egress-allow a,b   destinations the shield allows: IP addresses, CIDRs or
                        domain names (no wildcard)
   --egress-ssl-bump    TLS inspection in the shield: installs a MITM CA on clients
-  --validate           prove the generated Caddyfile + zone parse (caddy validate)
+  --validate           parse the generated Caddyfile (caddy adapt, needs the caddy-waf
+                       build on PATH, else skipped) and lint the zone
   --rotate-mesh-keys   mint NEW WireGuard keys instead of reusing the ones already
                        under <out>/mesh. Breaks a deployed tunnel until BOTH ends
                        are redeployed; without it a re-run is byte-identical.

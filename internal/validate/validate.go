@@ -3,79 +3,107 @@
 
 // Package validate proves that generated artifacts actually parse, turning
 // "faithful by construction" into "faithful and checked". It only ever runs
-// read-only checkers (a syntax linter, `caddy validate`/`caddy fmt`), so it can
+// read-only checkers (a zone linter, `caddy adapt` on a staged copy), so it can
 // report a problem but can never introduce one: it is incapable of affecting the
-// 0% FP contract. Validation that cannot run (no `caddy` on PATH, or a stock
-// build missing the caddy-waf/souin modules) is reported as skipped, never as a
-// silent pass and never as a false failure.
+// 0% FP contract. Validation that cannot run (no `caddy` on PATH, or a build
+// without the caddy-waf module) is reported as skipped, never as a silent pass
+// and never as a false failure.
 package validate
 
 import (
+	"bufio"
+	"bytes"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
 // CaddyResult describes what Caddy validation ran and how it went.
 type CaddyResult struct {
-	Ran    string // "validate" (module-aware) | "fmt" (syntax only) | "" (nothing ran)
+	Ran    string // "adapt" | "" (nothing ran)
 	OK     bool   // meaningful only when Ran != ""
 	Detail string // human note, or the checker's error output on failure
 }
 
-// Skipped reports whether no check ran (caddy absent). A skipped check must not
-// gate a pipeline as a failure.
+// Skipped reports whether no check ran. A skipped check must not gate a
+// pipeline as a failure.
 func (r CaddyResult) Skipped() bool { return r.Ran == "" }
 
-// Caddyfile validates a generated Caddyfile. If the caddy binary carries the
-// caddy-waf and souin modules the generated config assumes, it runs the
-// authoritative `caddy validate`. Otherwise it falls back to `caddy fmt`, which
-// checks structure (braces/tokens) without resolving directives to modules, so
-// a stock caddy never false-fails on the caddy-waf/souin directives it lacks.
+// deployRoot is where the generated Caddyfile expects its files on the edge.
+const deployRoot = "/etc/caddy/"
+
+// Caddyfile parses a generated Caddyfile with the caddy on PATH, which must
+// carry the caddy-waf module the config uses.
+//
+// Measured on caddy v2.11.9 + caddy-waf v0.4.19: `caddy validate` on a correct
+// Caddyfile fails away from the edge, because caddy-waf opens
+// /etc/caddy/waf/ip_blacklist.txt while it parses and caddy then loads the
+// certificates. So the copy that is parsed has every /etc/caddy/ path moved
+// under a temporary directory holding the waf, certs and geoip folders, and is
+// run through `caddy adapt`, which parses every directive, the waf block
+// included, without loading certificates or GeoIP databases.
+//
+// A stock caddy cannot parse the waf directive at all, and `caddy fmt` is no
+// substitute: measured on v2.11.9, it exits 1 on the correct generated
+// Caddyfile and 1 on one with unbalanced braces (neither is fmt-formatted), so
+// its exit code says nothing about validity. Without the module the check is
+// skipped and says why.
 func Caddyfile(content []byte) CaddyResult {
 	caddy, err := exec.LookPath("caddy")
 	if err != nil {
-		return CaddyResult{Detail: "caddy not on PATH: validation skipped (install the custom xcaddy build to validate fully)"}
+		return CaddyResult{Detail: "caddy not on PATH: validation skipped (install the caddy-waf build to validate)"}
+	}
+	if !hasWAFModule(caddy) {
+		return CaddyResult{Detail: "the caddy on PATH has no caddy-waf module (http.handlers.waf), so it cannot parse the generated Caddyfile: validation skipped (install the caddy-waf build to validate)"}
 	}
 
-	tmp, err := os.CreateTemp("", "flareover-*.Caddyfile")
+	dir, err := os.MkdirTemp("", "flareover-validate-")
 	if err != nil {
 		return CaddyResult{Detail: "could not stage Caddyfile for validation: " + err.Error()}
 	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(content); err != nil {
+	defer os.RemoveAll(dir)
+	root := filepath.ToSlash(dir) + "/"
+	// The staged paths become Caddyfile tokens: one that would need quoting
+	// is not worth the risk of a false result.
+	if strings.ContainsAny(root, " \t\"'{}\\#") {
+		return CaddyResult{Detail: "the temporary directory " + dir + " needs quoting in a Caddyfile: validation skipped"}
+	}
+	for _, sub := range []string{"waf", "certs", "geoip"} {
+		if err := os.MkdirAll(filepath.Join(dir, "etc", "caddy", sub), 0o700); err != nil {
+			return CaddyResult{Detail: "could not stage Caddyfile for validation: " + err.Error()}
+		}
+	}
+	staged := filepath.Join(dir, "Caddyfile")
+	body := bytes.ReplaceAll(content, []byte(deployRoot), []byte(root+strings.TrimPrefix(deployRoot, "/")))
+	if err := os.WriteFile(staged, body, 0o600); err != nil {
 		return CaddyResult{Detail: "could not write staged Caddyfile: " + err.Error()}
 	}
-	tmp.Close()
 
-	if hasCaddyModules(caddy) {
-		out, err := exec.Command(caddy, "validate", "--adapter", "caddyfile", "--config", tmp.Name()).CombinedOutput() // #nosec G204: caddy resolved via LookPath, temp path we own
-		if err != nil {
-			return CaddyResult{Ran: "validate", OK: false, Detail: strings.TrimSpace(string(out))}
-		}
-		return CaddyResult{Ran: "validate", OK: true, Detail: "caddy validate passed (module-aware)"}
+	cmd := exec.Command(caddy, "adapt", "--adapter", "caddyfile", "--config", staged) // #nosec G204: caddy resolved via LookPath, temp path we own
+	cmd.Dir = dir
+	var stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = nil, &stderr
+	if err := cmd.Run(); err != nil {
+		return CaddyResult{Ran: "adapt", OK: false, Detail: strings.TrimSpace(stderr.String())}
 	}
-
-	// Stock caddy: fmt checks syntax/structure without needing the WAF/cache modules.
-	out, err := exec.Command(caddy, "fmt", tmp.Name()).CombinedOutput() // #nosec G204: caddy resolved via LookPath, temp path we own
-	if err != nil {
-		return CaddyResult{Ran: "fmt", OK: false, Detail: strings.TrimSpace(string(out))}
-	}
-	return CaddyResult{Ran: "fmt", OK: true,
-		Detail: "syntax OK (caddy fmt); full validate needs the custom build (caddy-waf + souin)"}
+	return CaddyResult{Ran: "adapt", OK: true,
+		Detail: "caddy adapt parsed every directive (caddy-waf build); certificates and GeoIP databases are loaded when caddy starts, not here"}
 }
 
-// hasCaddyModules reports whether the caddy binary carries the WAF and cache
-// modules the generated Caddyfile relies on.
-func hasCaddyModules(caddy string) bool {
-	out, err := exec.Command(caddy, "list-modules").CombinedOutput() // #nosec G204: caddy resolved via LookPath
+// hasWAFModule reports whether the caddy binary carries caddy-waf's handler.
+func hasWAFModule(caddy string) bool {
+	out, err := exec.Command(caddy, "list-modules").Output() // #nosec G204: caddy resolved via LookPath
 	if err != nil {
 		return false
 	}
-	mods := string(out)
-	hasWAF := strings.Contains(mods, "waf")
-	hasCache := strings.Contains(mods, "cache") || strings.Contains(mods, "souin")
-	return hasWAF && hasCache
+	sc := bufio.NewScanner(bytes.NewReader(out))
+	for sc.Scan() {
+		if strings.TrimSpace(sc.Text()) == "http.handlers.waf" {
+			return true
+		}
+	}
+	return false
 }
 
 // Zone is a pure-Go structural lint of a generated BIND-style zone file: it

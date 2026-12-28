@@ -72,6 +72,19 @@ lacked the provision, present, execute, storage, resolve and egress flags,
 and still offered the retired `--dns hetzner`. A test reads the parsers and
 fails on a flag the help does not list.
 
+### `prepare --validate` parses the Caddyfile instead of failing it
+
+- With the caddy-waf build on `PATH`, `--validate` ran `caddy validate`, which
+  failed every correct Caddyfile away from the edge: caddy-waf opens
+  `/etc/caddy/waf/ip_blacklist.txt` while it parses, and caddy then loads the
+  certificates. Without the module it ran `caddy fmt`, which exits 1 on the
+  correct Caddyfile and on a broken one alike, so it also failed. Measured
+  with Caddy v2.11.9: both builds gave exit 1 on the example. `--validate` now
+  runs `caddy adapt` on a copy whose `/etc/caddy/` paths point into a
+  temporary folder: with the caddy-waf build the example passes, and a
+  Caddyfile with a missing brace fails. Without the module the check is
+  reported as skipped. Certificates and GeoIP databases are not checked.
+
 ### A closed console pipe no longer kills a phase between two files
 
 - `prepare ... 2>&1 | head` died of SIGPIPE after writing the Caddyfile: it

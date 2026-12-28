@@ -79,7 +79,7 @@ flareover prepare zone.snapshot.json \
   --out ./out --validate
 ```
 
-This writes the deployable artifacts (Caddyfile, caddy-waf rules, PowerDNS zone, …) **plus a `MIGRATION.md`** report: a table of every element found and exactly what it became (AUTO, AUTO with a stated difference, answered or open ASK, MANUAL). `--validate` proves the generated Caddyfile and zone actually parse.
+This writes the deployable artifacts (Caddyfile, caddy-waf rules, PowerDNS zone, …) **plus a `MIGRATION.md`** report: a table of every element found and exactly what it became (AUTO, AUTO with a stated difference, answered or open ASK, MANUAL). `--validate` parses the generated Caddyfile with `caddy adapt` and lints the zone. The Caddyfile check needs the caddy-waf build of Caddy on `PATH`; without it, it is reported as skipped, not passed.
 
 > Generation is a **pure function** of `snapshot + decisions.lock`: run it twice, get byte-identical config. Review `./out` in `git` before anything goes live — **except `<out>/mesh/*.wg0.conf`, which carry WireGuard private keys**. `prepare` writes a `.gitignore` beside them for exactly this reason; keep the rest of `./out` in a private repository anyway. (Those keys are the one thing not derived from the inputs: `--mesh-edge` generates them on the *first* run and reuses them afterwards, so re-running still diffs clean. See [The Contract](/docs/the-contract/).)
 
