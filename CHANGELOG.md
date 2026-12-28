@@ -72,6 +72,14 @@ lacked the provision, present, execute, storage, resolve and egress flags,
 and still offered the retired `--dns hetzner`. A test reads the parsers and
 fails on a flag the help does not list.
 
+### A closed console pipe no longer kills a phase between two files
+
+- `prepare ... 2>&1 | head` died of SIGPIPE after writing the Caddyfile: it
+  exited 141 with 1 of 5 artifacts in `--out`, next to whatever an earlier
+  run had left there. flareover now ignores SIGPIPE, so a phase whose reader
+  goes away writes every file and exits with its verdict. Measured on the
+  example snapshot: 5 of 5 files, exit 10.
+
 ### provision names the records the snapshot no longer has
 
 - provision never deletes a record, so one removed at the source kept

@@ -288,6 +288,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	rootCtx = ctx
+	// A console reader that goes away (`prepare ... 2>&1 | head`) must not
+	// kill a phase between two artifacts: measured, prepare died of SIGPIPE
+	// after the Caddyfile, leaving 1 of 5 files beside an older run's. With
+	// SIGPIPE ignored a write to the closed pipe fails and is dropped, and the
+	// phase finishes its files and its exit code.
+	signal.Ignore(syscall.SIGPIPE)
 	// "<phase> --help" printed "unknown flag" and exited 2 on every phase.
 	if wantsHelp(os.Args[2:]) {
 		fmt.Print(usage)
