@@ -160,7 +160,7 @@ flareover provision --snapshot zone.snapshot.json --decisions decisions.lock \
   --certmate-dns cloudflare   # pre-cutover: NS still at the source → solve DNS-01 there
 
 # 4. Parity gate before you flip anything
-flareover present --snapshot zone.snapshot.json --after-addr 203.0.113.10:443
+flareover present --snapshot zone.snapshot.json --decisions decisions.lock --after-addr 203.0.113.10:443
 ```
 
 `--decisions` is a JSON map of ASK question id → answer. Anything still unanswered is simply not

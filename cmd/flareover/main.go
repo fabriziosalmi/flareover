@@ -825,6 +825,9 @@ func cmdExecute(args []string) int {
 		fmt.Fprintf(os.Stderr, "flareover execute: %v\n", err)
 		return 1
 	}
+	if code := checkDecisions("execute", decisions, classify.Classify(snap)); code != 0 {
+		return code
+	}
 
 	color := render.Enabled(os.Stdout)
 	tty := render.IsTTY(os.Stdout)
@@ -848,6 +851,12 @@ func cmdExecute(args []string) int {
 		printManual(rep, "execute")
 		fmt.Fprintln(os.Stderr, "\n  Handle these by hand, or re-run with --accept-manual to proceed anyway.")
 		return exitManual
+	}
+	// An unanswered origin is a host the gate cannot probe and the zone does
+	// not carry: no cutover is authorised over it.
+	if open := rep.Unanswered(decisions); len(open) > 0 {
+		pr.Fail(0, fmt.Sprintf("%d ASK item(s) unanswered: cutover not authorized", len(open)))
+		return refuseOpenAsks("execute", decisions, rep)
 	}
 
 	pr.Start(1)
@@ -940,6 +949,13 @@ func cmdPresent(args []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "flareover present: %v\n", err)
 		return 1
+	}
+	presRep := classify.Classify(snap)
+	if code := checkDecisions("present", decisions, presRep); code != 0 {
+		return code
+	}
+	if code := refuseOpenAsks("present", decisions, presRep); code != 0 {
+		return code
 	}
 	built, err := plan.Build(snap, plan.Options{Decisions: decisions})
 	if err != nil {
@@ -1067,7 +1083,11 @@ func cmdProvision(args []string) int {
 	}
 	warnPlaintextTarget("provision", "--pdns-url", pdnsURL)
 	warnPlaintextTarget("provision", "--certmate-url", cmURL)
-	if code := checkDecisions("provision", decisions, classify.Classify(snap)); code != 0 {
+	provRep := classify.Classify(snap)
+	if code := checkDecisions("provision", decisions, provRep); code != 0 {
+		return code
+	}
+	if code := refuseOpenAsks("provision", decisions, provRep); code != 0 {
 		return code
 	}
 	built, err := plan.Build(snap, plan.Options{Decisions: decisions, CA: ca, OriginCA: originCA, EdgeIP: edgeIP, EdgeIP6: edgeIP6})
@@ -1591,22 +1611,55 @@ func cmdPrepare(args []string) int {
 // listed with its question id. An ASK that was answered is settled and does
 // not hold the exit code up.
 func verdictExit(rep report.Report, decisions map[string]string, phase string) int {
-	if rep.Counts()[report.Manual] > 0 {
+	manual := rep.Counts()[report.Manual] > 0
+	if manual {
 		printManual(rep, phase)
-		return exitManual
 	}
+	// Printed with the MANUAL list too: an unanswered origin drops the host's
+	// site and DNS record, and exit 10 alone did not say so.
+	open := rep.Unanswered(decisions)
+	if len(open) > 0 {
+		fmt.Fprintf(os.Stderr, "\nflareover %s: %d ASK item(s) have no answer in --decisions; the plan used each default, and generated nothing for a question without one:\n", phase, len(open))
+		printOpenAsks(open)
+	}
+	switch {
+	case manual:
+		return exitManual
+	case len(open) > 0:
+		return exitAsk
+	}
+	return 0
+}
+
+// printOpenAsks lists unanswered questions with their default, and says what
+// a question without one costs.
+func printOpenAsks(open []report.Finding) {
+	for _, f := range open {
+		id, def := "(no question)", "no default"
+		if f.Question != nil {
+			id = f.Question.ID
+			switch {
+			case f.Question.Default != "":
+				def = fmt.Sprintf("default %q", f.Question.Default)
+			case strings.HasPrefix(id, "origin:"):
+				def = "no default: unanswered, the host gets no site and no DNS record, so it stops resolving at cutover"
+			}
+		}
+		fmt.Fprintf(os.Stderr, "  ? %-14s %s\n     %s (%s)\n", f.Kind, f.Name, id, def)
+	}
+}
+
+// refuseOpenAsks stops a verb that writes live state or gates the cutover
+// while an ASK has no answer, before anything is written: provision used to
+// publish a zone without the records of every host whose origin was
+// unanswered, and report success.
+func refuseOpenAsks(verb string, decisions map[string]string, rep report.Report) int {
 	open := rep.Unanswered(decisions)
 	if len(open) == 0 {
 		return 0
 	}
-	fmt.Fprintf(os.Stderr, "\nflareover %s: %d ASK item(s) have no answer in --decisions; their default was used:\n", phase, len(open))
-	for _, f := range open {
-		id, def := "(no question)", ""
-		if f.Question != nil {
-			id, def = f.Question.ID, f.Question.Default
-		}
-		fmt.Fprintf(os.Stderr, "  ? %-14s %s\n     %s (default %q)\n", f.Kind, f.Name, id, def)
-	}
+	fmt.Fprintf(os.Stderr, "flareover %s: %d ASK item(s) have no answer in --decisions; nothing was done. Answer them (flareover resolve) and re-run:\n", verb, len(open))
+	printOpenAsks(open)
 	return exitAsk
 }
 

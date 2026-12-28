@@ -210,6 +210,6 @@ Print the build version.
 | `1` | all | Runtime error |
 | `2` | all | Usage / bad arguments. From `prepare`, `provision` and `storage` also: an answer in `--decisions` that is not one of its question's options (`"Yes"` for `yes`/`no`). |
 | `10` | `extract`, `assess`, `prepare`, `storage`, `execute` | MANUAL items present. From `extract` it means the capture is **partial**: one or more surfaces could not be read, and each becomes a MANUAL item downstream. `prepare` still writes its artifacts; `execute` refuses to proceed without `--accept-manual`. |
-| `11` | `assess`, `prepare`, `storage` | ASK items without an answer (no MANUAL). `assess` takes no answers, so any ASK gives 11 there; `prepare` and `storage` count only the questions `--decisions` leaves open, and list them. |
+| `11` | `assess`, `prepare`, `storage`, `provision`, `present`, `execute` | ASK items without an answer (no MANUAL). `assess` takes no answers, so any ASK gives 11 there; `prepare` and `storage` count only the questions `--decisions` leaves open, and list them. `provision`, `present` and `execute` refuse before doing anything while one is open: an unanswered origin is a host with no site and no DNS record. |
 | `12` | `present`, `execute` | Parity divergence / cutover blocked |
 | `20` | `guard` | The failguard fired: the rollback / failover trigger ran |

@@ -30,6 +30,27 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### Fixed: provision no longer publishes a zone without the hosts whose origin is unanswered
+
+Measured on PowerDNS 4.9.17 with the Quick Start's `resolve --defaults`
+lock, which leaves the origin questions open (they have no default):
+`provision` exited 0 and published `example.com` with MX, NS, SOA and TXT
+only, without the A of `example.com` or `www`. At NS cutover the site would
+have stopped resolving. Now:
+
+- `provision`, `present` and `execute` refuse with exit 11 while an ASK has
+  no answer, before any request, and list the open questions. Measured:
+  exit 11, zone not created; with every answer, exit 0 and both A records.
+- `prepare` lists the open questions beside the MANUAL items (exit 10
+  printed only the MANUAL list) and says that a host without an origin gets
+  no site and no DNS record.
+- The Quick Start, the Hetzner Terraform README and the keep-your-origin page
+  ran `present` with a positional snapshot or without `--snapshot`: exit 2.
+  They now pass `--snapshot` and `--decisions`.
+
+If you script `provision`, answer every question first: `resolve` on a
+terminal, or the answers added to the lock.
+
 ### Fixed: MIGRATION.md says what prepare's exit code says
 
 Measured on the example fixture with every ASK answered: `prepare` exited
