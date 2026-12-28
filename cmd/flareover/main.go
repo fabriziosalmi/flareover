@@ -446,7 +446,8 @@ func cmdResolve(args []string) int {
 	rep := classify.Classify(snap)
 	interactive := render.IsTTY(os.Stdin) && !useDefaults
 	reader := bufio.NewReader(os.Stdin)
-	answered, pending := 0, 0
+	answered := 0
+	var pending []report.Finding
 
 	for _, f := range rep.Sorted() {
 		if f.Verdict != report.Ask || f.Question == nil {
@@ -485,7 +486,7 @@ func cmdResolve(args []string) int {
 			ans = q.Default
 		}
 		if strings.TrimSpace(ans) == "" {
-			pending++ // no default and no answer (e.g. an origin) → stays ASK
+			pending = append(pending, f) // no default and no answer (e.g. an origin) → stays ASK
 			continue
 		}
 		decisions[q.ID] = ans
@@ -494,19 +495,27 @@ func cmdResolve(args []string) int {
 
 	body, _ := json.MarshalIndent(decisions, "", "  ")
 	body = append(body, '\n')
-	fmt.Fprintf(os.Stderr, "resolved %d, %d still pending (need a value)\n", answered, pending)
+	fmt.Fprintf(os.Stderr, "resolved %d, %d still pending (need a value)\n", answered, len(pending))
 	if outPath == "" {
 		if _, err := os.Stdout.Write(body); err != nil {
 			fmt.Fprintf(os.Stderr, "flareover resolve: writing to stdout: %v\n", err)
 			return 1
 		}
-		return 0
+	} else {
+		if err := safeio.WriteFile(outPath, body, 0o600); err != nil {
+			fmt.Fprintf(os.Stderr, "flareover resolve: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(os.Stderr, "wrote %s\n", outPath)
 	}
-	if err := safeio.WriteFile(outPath, body, 0o600); err != nil {
-		fmt.Fprintf(os.Stderr, "flareover resolve: %v\n", err)
-		return 1
+	// The lock is written either way, but it is not complete: exit 0 here let
+	// `resolve --defaults && provision` reach a refusal (or, before, a zone
+	// without the hosts whose origin was open) with nothing said.
+	if len(pending) > 0 {
+		fmt.Fprintf(os.Stderr, "flareover resolve: %d question(s) have no default and no answer; add them to the lock (or answer them on a terminal with --merge):\n", len(pending))
+		printOpenAsks(pending)
+		return exitAsk
 	}
-	fmt.Fprintf(os.Stderr, "wrote %s\n", outPath)
 	return 0
 }
 

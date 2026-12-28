@@ -52,7 +52,7 @@ flareover resolve zone.snapshot.json --defaults > decisions.lock
 
 `resolve` walks each ASK question into a `decisions.lock`. On a terminal it is interactive; `--defaults` accepts the safe default for each, and `--merge <file>` layers onto an existing lock. Anything you leave unanswered simply is **not** generated, never guessed.
 
-The real origin of each proxied host has no default, so `--defaults` leaves those questions open. A host without an origin gets **no site and no DNS record**: it would stop resolving at cutover. `prepare` lists every open question, and `provision`, `present` and `execute` refuse to run (exit `11`) until each is answered:
+The real origin of each proxied host has no default, so `--defaults` leaves those questions open: `resolve` writes the lock, lists them and exits `11`. A host without an origin gets **no site and no DNS record**: it would stop resolving at cutover. `prepare` lists every open question, and `provision`, `present` and `execute` refuse to run (exit `11`) until each is answered:
 
 ```bash
 # on a terminal: asks only the open questions and updates the lock in place
