@@ -117,26 +117,56 @@ func (p *Provisioner) Provision(ctx context.Context, z ir.DNSZone, nameservers [
 	return nil
 }
 
-// EnableDNSSEC activates zone signing and returns the DS records to publish at
-// the registrar. Publishing the DS is deliberately left to the human.
+// EnableDNSSEC signs the zone and returns the DS records to publish. It is
+// idempotent: an active key is reused, and a key is created only when the zone
+// has none, so re-running provision never changes the DS at the registrar
+// (each run used to add a CSK, and with it a new set of DS records). Only
+// SHA-256 DS records (digest type 2) are returned: RFC 8624 says SHA-1 (type
+// 1) MUST NOT be published, and one digest per key is all a registrar needs.
 func (p *Provisioner) EnableDNSSEC(ctx context.Context, zone string) ([]string, error) {
 	zoneID := zonefile.FQDN(zone)
-	key := map[string]any{"keytype": "csk", "active": true}
-	if err := p.do(ctx, http.MethodPost, "/api/v1/servers/"+p.Server+"/zones/"+zoneID+"/cryptokeys", key, nil); err != nil {
-		return nil, fmt.Errorf("create signing key: %w", err)
-	}
-	var keys []struct {
+	path := "/api/v1/servers/" + p.Server + "/zones/" + zoneID + "/cryptokeys"
+	type cryptokey struct {
 		Active bool     `json:"active"`
 		DS     []string `json:"ds"`
 	}
-	if err := p.do(ctx, http.MethodGet, "/api/v1/servers/"+p.Server+"/zones/"+zoneID+"/cryptokeys", nil, &keys); err != nil {
+	list := func() ([]cryptokey, error) {
+		var keys []cryptokey
+		if err := p.do(ctx, http.MethodGet, path, nil, &keys); err != nil {
+			return nil, fmt.Errorf("list signing keys: %w", err)
+		}
+		return keys, nil
+	}
+	keys, err := list()
+	if err != nil {
 		return nil, err
+	}
+	active := false
+	for _, k := range keys {
+		active = active || k.Active
+	}
+	if !active {
+		key := map[string]any{"keytype": "csk", "active": true}
+		if err := p.do(ctx, http.MethodPost, path, key, nil); err != nil {
+			return nil, fmt.Errorf("create signing key: %w", err)
+		}
+		if keys, err = list(); err != nil {
+			return nil, err
+		}
 	}
 	var ds []string
 	for _, k := range keys {
-		if k.Active {
-			ds = append(ds, k.DS...)
+		if !k.Active {
+			continue
 		}
+		for _, d := range k.DS {
+			if f := strings.Fields(d); len(f) == 4 && f[2] == "2" {
+				ds = append(ds, d)
+			}
+		}
+	}
+	if len(ds) == 0 {
+		return nil, fmt.Errorf("zone %s has an active signing key but PowerDNS reported no SHA-256 DS record", zone)
 	}
 	return ds, nil
 }

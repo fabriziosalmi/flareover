@@ -6,6 +6,7 @@ package powerdns
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -143,5 +144,70 @@ func TestEnableDNSSECReturnsDS(t *testing.T) {
 	}
 	if len(ds) != 1 || !strings.Contains(ds[0], "12345") {
 		t.Errorf("DS = %v", ds)
+	}
+}
+
+// A fake PowerDNS cryptokeys endpoint that, like the real one, adds an active
+// CSK on every POST. Measured on pdns-auth-49: two provision runs left two
+// active CSKs and six DS records to publish (SHA-1, SHA-256, SHA-384 each).
+type fakeKeys struct {
+	posts int
+	keys  []string // one JSON object per key
+}
+
+func (f *fakeKeys) handler(t *testing.T) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/cryptokeys") {
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+			return
+		}
+		switch r.Method {
+		case http.MethodPost:
+			f.posts++
+			tag := 1000 + len(f.keys)
+			f.keys = append(f.keys, fmt.Sprintf(`{"active":true,"ds":["%d 13 1 aa","%d 13 2 bb%d","%d 13 4 cc"]}`, tag, tag, tag, tag))
+			w.WriteHeader(201)
+		case http.MethodGet:
+			_, _ = w.Write([]byte("[" + strings.Join(f.keys, ",") + "]"))
+		}
+	}
+}
+
+func TestEnableDNSSECIsIdempotentAndPublishesSHA256Only(t *testing.T) {
+	f := &fakeKeys{}
+	srv := httptest.NewServer(f.handler(t))
+	defer srv.Close()
+	p := NewProvisioner(srv.URL, "k")
+	var first []string
+	for run := 1; run <= 3; run++ {
+		ds, err := p.EnableDNSSEC(context.Background(), "example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ds) != 1 || !strings.Contains(ds[0], " 13 2 ") {
+			t.Fatalf("run %d: DS = %v, want one SHA-256 record", run, ds)
+		}
+		if run == 1 {
+			first = ds
+		} else if ds[0] != first[0] {
+			t.Errorf("run %d: DS changed from %s to %s", run, first[0], ds[0])
+		}
+	}
+	if f.posts != 1 {
+		t.Errorf("created %d signing keys over three runs, want 1", f.posts)
+	}
+}
+
+func TestEnableDNSSECReportsAFailure(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`[]`))
+			return
+		}
+		http.Error(w, `{"error":"no backend supports DNSSEC"}`, http.StatusUnprocessableEntity)
+	}))
+	defer srv.Close()
+	if _, err := NewProvisioner(srv.URL, "k").EnableDNSSEC(context.Background(), "example.com"); err == nil {
+		t.Fatal("a failed key creation was reported as success")
 	}
 }
