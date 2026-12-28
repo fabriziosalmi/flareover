@@ -367,7 +367,7 @@ func classifyRulesets(s cf.Snapshot, add func(report.Finding)) {
 				// Decided zone-wide (caddy-waf has one rate_limit block): see
 				// classifyRateLimits, called once from Classify.
 			case "http_request_transform", "http_request_late_transform", "http_response_headers_transform":
-				classifyTransform(rule, name, proxied, add)
+				classifyTransform(rule, rs.Phase, name, proxied, add)
 			case "http_request_dynamic_redirect":
 				classifyRedirect(redirects[next], name, add)
 				next++
@@ -503,7 +503,7 @@ func classifyRateLimits(s cf.Snapshot, add func(report.Finding)) {
 	}
 }
 
-func classifyTransform(rule cf.Rule, name string, proxied map[string]bool, add func(report.Finding)) {
+func classifyTransform(rule cf.Rule, phase, name string, proxied map[string]bool, add func(report.Finding)) {
 	// Header transforms and simple URL rewrites map cleanly onto Caddy, which,
 	// unlike some proxies, supports arbitrary request/response header ops.
 	if _, ok := rule.ActionParams["headers"]; ok {
@@ -514,7 +514,10 @@ func classifyTransform(rule cf.Rule, name string, proxied map[string]bool, add f
 		// that host's block, but only if the host is a proxied record (else there
 		// is no site to attach it to). Compound/host+path → MANUAL, never silent.
 		host, match, ok := cfexpr.TransformScope(rule.Expression)
+		_, why := cfexpr.HeaderOps(rule.ActionParams, phase != "http_response_headers_transform")
 		switch {
+		case why != "":
+			add(manual("transform", name, "Header transform not generated: "+why+". Reproduce it by hand (Caddy's header and request_header take placeholders such as {remote_host})."))
 		case !ok:
 			add(manual("transform", name, "Compound or host+path header transform: no faithful Caddy matcher; reproduce it by hand (e.g. `@m <matcher>` then `header @m …`)."))
 		case host != "" && !proxied[host]:
@@ -537,7 +540,7 @@ func classifyTransform(rule cf.Rule, name string, proxied map[string]bool, add f
 		_, targetOK := cfexpr.RewriteTarget(uri)
 		switch {
 		case !scopeOK || !targetOK:
-			add(manual("transform", name, "URL rewrite with a dynamic (expression-derived) target or a compound/unmappable match: no faithful static Caddy rewrite; reproduce it by hand."))
+			add(manual("transform", name, "URL rewrite with a dynamic (expression-derived) target, a target with characters Caddy would not read literally (braces, quotes, backslash, whitespace), or a compound/unmappable match: no faithful static Caddy rewrite; reproduce it by hand."))
 		case host != "" && !proxied[host]:
 			add(manual("transform", name, "URL rewrite scoped to a host with no proxied record: there is no migrated site to attach it to; reproduce it by hand."))
 		default:

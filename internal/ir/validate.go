@@ -53,13 +53,23 @@ func (p Plan) Validate() error {
 			// `header X-Foo bar "value"` — three arguments where the directive
 			// takes two. Caddy then rejects the file at load, or reads the
 			// wrong token as the value, for an element the report called AUTO.
-			if !isHeaderToken(h.Name) {
+			if !IsHeaderToken(h.Name) {
 				note("plan.Sites[%d].Headers[%d].Name %q is not a valid header name", i, j, h.Name)
 			}
 			checkMatcher(fmt.Sprintf("plan.Sites[%d].Headers[%d].Match", i, j), h.Match, note)
+			// The renderer escapes quotes and braces; a backslash has no
+			// literal spelling next to those escapes.
+			if strings.Contains(h.Value, `\`) {
+				note("plan.Sites[%d].Headers[%d].Value %q holds a backslash", i, j, h.Value)
+			}
 		}
 		for j, r := range s.Rewrites {
 			checkMatcher(fmt.Sprintf("plan.Sites[%d].Rewrites[%d].Match", i, j), r.Match, note)
+			// A bare token: the only brace allowed is the path placeholder a
+			// query-only rewrite starts with (cfexpr.RewriteTarget).
+			if strings.ContainsAny(strings.TrimPrefix(r.To, "{http.request.uri.path}"), "{}\"'\\ \t") {
+				note("plan.Sites[%d].Rewrites[%d].To %q carries Caddyfile syntax", i, j, r.To)
+			}
 		}
 		for j, r := range s.Redirects {
 			checkRedirect(fmt.Sprintf("plan.Sites[%d].Redirects[%d]", i, j), r, note)
@@ -137,7 +147,8 @@ func checkOrigin(path string, o Origin, note func(string, ...any)) {
 // directive without changing that directive's arity.
 var headerToken = regexp.MustCompile(`^[A-Za-z0-9!#$%&'*+.^_` + "`" + `|~-]+$`)
 
-func isHeaderToken(s string) bool { return headerToken.MatchString(s) }
+// IsHeaderToken reports whether s is an HTTP field name (RFC 9110 token).
+func IsHeaderToken(s string) bool { return headerToken.MatchString(s) }
 
 // checkMatcher validates a Caddy matcher body (e.g. "path /api*") on its way to
 // a bare %s in the Caddyfile. cfexpr.CaddyMatcher is the only producer and it

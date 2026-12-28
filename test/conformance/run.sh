@@ -173,9 +173,14 @@ for case in $cases; do
 		//*) h=${path#//} h=${h%%/*} url="https:$path" port=443 ;;
 		*) url="https://$h$path" port=443 ;;
 		esac
-		# A status followed by a URL also checks the Location header.
+		# A status followed by name=value also checks that response header
+		# (location=... for a redirect, echo-x-...=... for what the origin got).
 		format='%{http_code}'
-		case "$want" in *' '*) format='%{http_code} %header{location}' ;; esac
+		case "$want" in *' '*=*)
+			check=${want#* } want="${want%% *} ${check#*=}"
+			format="%{http_code} %header{${check%%=*}}"
+			;;
+		esac
 		args=(-sk -o /dev/null -w "$format" -X "$method" -A "$ua"
 			--resolve "$h:$port:$(edge_ip "$net")" "$url")
 		# The extra column is a request header, or curl options when it starts
