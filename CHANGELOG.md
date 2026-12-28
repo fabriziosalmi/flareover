@@ -30,6 +30,17 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### Fixed: record types flareover does not render are MANUAL, not copied
+
+Every DNS type other than A, AAAA, CNAME, NS, MX, SRV, TXT and CAA was AUTO
+and copied as Cloudflare's content, which no generator renders on purpose.
+Measured on PowerDNS 4.9.17 with the old zone file: a PTR to
+`host.types.test` was served as `host.types.test.types.test.` (no trailing
+dot), and a URI line without its priority (Cloudflare keeps a URI priority in
+a separate field) made `load-zone` refuse the whole zone. Those types (PTR,
+URI, HTTPS, SVCB, LOC and any other) are now MANUAL and left out; the eight
+mapped types are unchanged.
+
 ### Fixed: provision --dns powerdns refuses to create a zone without nameservers
 
 Without `--nameservers`, `provision` created the PowerDNS zone with no apex NS

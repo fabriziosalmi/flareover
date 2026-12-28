@@ -202,7 +202,7 @@ func buildDNS(s cf.Snapshot, opts Options) ir.DNSZone {
 			})
 			continue
 		}
-		if rec.FlattenedApexCNAME(s.Zone.Name) {
+		if rec.FlattenedApexCNAME(s.Zone.Name) || !rec.MappedType() {
 			continue // classify reports it MANUAL
 		}
 		// Everything else copies verbatim.

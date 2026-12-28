@@ -140,6 +140,10 @@ func classifyDNS(s cf.Snapshot, add func(report.Finding)) {
 			})
 			continue
 		}
+		if !rec.MappedType() {
+			add(manual("dns", name, fmt.Sprintf("Record type %s: flareover renders A, AAAA, CNAME, NS, MX, SRV, TXT and CAA, and copying Cloudflare's content for any other type is not proven to give the right rdata (a URI record's priority, for one, is a separate field), so it is not carried over: recreate it by hand.", strings.ToUpper(rec.Type))))
+			continue
+		}
 		if rec.FlattenedApexCNAME(s.Zone.Name) {
 			add(manual("dns", name, fmt.Sprintf("CNAME at the zone apex: Cloudflare flattens it into the addresses of %s. Standard DNS forbids a CNAME beside the apex SOA, NS, MX and TXT (PowerDNS answers CNAME to those queries, or refuses the zone), so it is not carried over: publish the target's A/AAAA at the apex, or an ALIAS record where the DNS provider supports one.", rec.Content)))
 			continue
