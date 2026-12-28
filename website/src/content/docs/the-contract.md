@@ -58,6 +58,7 @@ flareover optimizes to make that number **zero**, even at the cost of coverage. 
 - A grey-clouded `CNAME` at the zone apex → **MANUAL**: Cloudflare flattens it, and a real CNAME there would take over the apex `MX`, `TXT` and `NS` answers, so it is left out of the zone.
 - A proxied (orange-cloud) `A` record → the true origin is hidden behind the edge, so flareover **ASK**s you for the real backend, then repoints it.
 - `Always Use HTTPS` on → **AUTO** (a Caddy redirect). Off → **ASK** (`plain-http`): Cloudflare serves plain HTTP, Caddy redirects it unless you answer `serve`.
+- A header transform with a static value → **AUTO**, sent literally (`{host}` stays `{host}`, as on Cloudflare). A value computed by an expression (`ip.src`) → **MANUAL**.
 - A Single Redirect `http.host eq "old.example.com"` with a static target → **AUTO**: a Caddy `redir` to that literal URL (the request path is not appended, the query string only with `preserve_query_string`, status 301 unless set), run before the WAF as on Cloudflare. Any other expression → **MANUAL**.
 - A Page Rule forwarding URL on one proxied host → **AUTO** (PARTIAL: Cloudflare does not document whether it runs before or after the WAF). A pattern another Page Rule of the same or a higher priority may also match → **MANUAL**: Cloudflare applies only the highest-priority match, Caddy orders redirects by path.
 - A single-field firewall rule like `http.user_agent eq "badbot"` → **AUTO** (a caddy-waf rule).

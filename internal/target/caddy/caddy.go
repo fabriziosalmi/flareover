@@ -284,25 +284,42 @@ func headerDirective(op ir.HeaderOp, matcher string) string {
 	if matcher != "" {
 		m = matcher + " "
 	}
-	name, val := op.Name, op.Value
+	name, val := op.Name, caddyQuote(op.Value)
 	switch op.Phase {
 	case "request":
 		switch op.Op {
 		case "remove":
 			return fmt.Sprintf("request_header %s-%s", m, name)
 		default:
-			return strings.TrimSpace(fmt.Sprintf("request_header %s%s %q", m, name, val))
+			return fmt.Sprintf("request_header %s%s %s", m, name, val)
 		}
 	default: // response
 		switch op.Op {
 		case "add":
-			return fmt.Sprintf("header %s+%s %q", m, name, val)
+			return fmt.Sprintf("header %s+%s %s", m, name, val)
 		case "remove":
 			return fmt.Sprintf("header %s-%s", m, name)
 		default:
-			return fmt.Sprintf("header %s%s %q", m, name, val)
+			return fmt.Sprintf("header %s%s %s", m, name, val)
 		}
 	}
+}
+
+// caddyBraces escapes the braces of a literal so Caddy does not read a
+// placeholder in it: measured on the pinned build, "{env.NAME}" in a header
+// value or a rewrite target is replaced at request time by that environment
+// variable of the Caddy process, and "{host}" by the request host. (A rewrite
+// target needs none: cfexpr.RewriteTarget refuses a literal with a brace.)
+var caddyBraces = strings.NewReplacer("{", `\{`, "}", `\}`)
+
+// caddyQuote renders a literal as one quoted Caddyfile token whose value at
+// request time is exactly s. Go's %q is not that: it writes a backslash as \\,
+// which the Caddyfile keeps doubled (measured: "a\\b" is sent as a\\b), and
+// escapes a non-printable rune as \uXXXX, which the Caddyfile keeps as text.
+// The plan carries no backslash (cfexpr.HeaderOps, ir.Plan.Validate), so the
+// escapes here are the only ones in the token.
+func caddyQuote(s string) string {
+	return `"` + strings.ReplaceAll(caddyBraces.Replace(s), `"`, `\"`) + `"`
 }
 
 func hstsValue(h *ir.HSTS) string {

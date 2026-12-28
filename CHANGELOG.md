@@ -30,6 +30,26 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### Fixed: header transforms send the literal value, or are MANUAL
+
+Measured in a new conformance case on the pinned Caddy: 3 of 7 rows diverged
+from Cloudflare before this change, none after.
+
+- Caddy expands placeholders in a header value at request time. A static
+  value `{env.HOME}` was sent to every visitor as `/root`, the edge's
+  environment variable; `{host}` as the request host. Values are now written
+  with Caddy's escapes, so the literal is sent, as Cloudflare does.
+- A header set from a Cloudflare expression (`ip.src`, a request field) was
+  reported AUTO and written with an empty value: the origin got an empty
+  `X-Client-IP` instead of the client address. It is MANUAL, with the whole
+  rule, and so is a value with a backslash (the old rendering doubled it:
+  `a\b` was sent as `a\\b`), an `add` on a request header (Cloudflare has
+  set and remove only) and a name that is not an HTTP token.
+- A static URL rewrite whose path or query holds a brace, a quote, a
+  backslash or whitespace is MANUAL instead of written as a broken token.
+
+If you deployed a Caddyfile with header transforms, regenerate it.
+
 ### Fixed: redirects answer what Cloudflare answers
 
 Measured in a new conformance case on the pinned Caddy: 7 of 11 rows

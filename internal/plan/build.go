@@ -454,21 +454,14 @@ func buildHeaders(s cf.Snapshot) []ir.HeaderOp {
 			if !ok {
 				continue // compound / host+path / unmappable → left MANUAL by the classifier
 			}
-			headers, ok := rule.ActionParams["headers"].(map[string]any)
-			if !ok {
+			if _, ok := rule.ActionParams["headers"]; !ok {
 				continue
 			}
-			for name, raw := range headers {
-				spec, ok := raw.(map[string]any)
-				if !ok {
-					continue
-				}
-				op, _ := spec["operation"].(string)
-				val, _ := spec["value"].(string)
-				if op == "" {
-					op = "set"
-				}
-				ops = append(ops, ir.HeaderOp{Phase: phase, Op: op, Name: name, Value: val, Host: host, Match: match})
+			// No ops when any is not literal: the classifier reports the whole
+			// rule MANUAL from the same call.
+			hops, _ := cfexpr.HeaderOps(rule.ActionParams, phase == "request")
+			for _, h := range hops {
+				ops = append(ops, ir.HeaderOp{Phase: phase, Op: h.Op, Name: h.Name, Value: h.Value, Host: host, Match: match})
 			}
 		}
 	}

@@ -38,3 +38,23 @@ func TestValidateRefusesRedirectsCaddyWouldMisread(t *testing.T) {
 		}
 	}
 }
+
+// A header value reaches the Caddyfile quoted with \", \{ and \} escapes, so a
+// backslash has no literal spelling; a rewrite target is a bare token whose
+// only brace is the path placeholder of a query-only rewrite.
+func TestValidateRefusesHeaderAndRewriteLiteralsCaddyWouldMisread(t *testing.T) {
+	site := func(s Site) Plan { s.Host = "www.r.test"; return Plan{Zone: "r.test", Sites: []Site{s}} }
+	if err := site(Site{Headers: []HeaderOp{{Phase: "response", Op: "set", Name: "X-A", Value: `{env.HOME} "q"`}},
+		Rewrites: []Rewrite{{To: "{http.request.uri.path}?a=1"}}}).Validate(); err != nil {
+		t.Fatalf("valid literals were refused: %v", err)
+	}
+	for _, s := range []Site{
+		{Headers: []HeaderOp{{Phase: "response", Op: "set", Name: "X-A", Value: `a\b`}}},
+		{Rewrites: []Rewrite{{To: "/n/{env.HOME}"}}},
+		{Rewrites: []Rewrite{{To: "/a b"}}},
+	} {
+		if err := site(s).Validate(); err == nil {
+			t.Errorf("%+v: accepted", s)
+		}
+	}
+}

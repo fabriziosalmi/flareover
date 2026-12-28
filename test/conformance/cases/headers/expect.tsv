@@ -1,0 +1,8 @@
+# client	method	path	user-agent	extra header or curl options	repeat	status [header=value]	why (Cloudflare semantics)
+neutral	GET	/	Mozilla/5.0	-	1	200 x-env={env.HOME}	a static header value is literal: Cloudflare sends the text, not an environment variable of the edge
+neutral	GET	/	Mozilla/5.0	-	1	200 x-host={host}	a static header value is literal: no placeholder is expanded
+neutral	GET	/	Mozilla/5.0	-	1	200 x-quote=say "hi"	quotes in a static value are sent as they are
+neutral	GET	/	Mozilla/5.0	-	1	200 x-json={"group":"g","max_age":1}	a JSON value (Report-To, NEL) is sent as it is
+neutral	GET	/	Mozilla/5.0	-	1	200 echo-x-req={host}	a static request header value is literal
+neutral	GET	/	Mozilla/5.0	X-Over: client	1	200 echo-x-over=edge	set overwrites the header the client sent
+neutral	GET	/	Mozilla/5.0	X-Drop: 1	1	200 echo-x-drop=	remove drops the header before the origin

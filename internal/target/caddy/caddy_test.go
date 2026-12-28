@@ -109,6 +109,22 @@ func TestRedirectQuery(t *testing.T) {
 	}
 }
 
+// caddyQuote's token reads back as the literal (measured on the pinned build
+// in the conformance case headers): braces and quotes escaped, nothing else.
+func TestCaddyQuote(t *testing.T) {
+	for in, want := range map[string]string{
+		"plain":             `"plain"`,
+		"{env.HOME}":        `"\{env.HOME\}"`,
+		`say "hi"`:          `"say \"hi\""`,
+		`{"group":"g"}`:     `"\{\"group\":\"g\"\}"`,
+		"caf\u00e9 \u00a0x": "\"caf\u00e9 \u00a0x\"",
+	} {
+		if got := caddyQuote(in); got != want {
+			t.Errorf("caddyQuote(%q) = %s, want %s", in, got, want)
+		}
+	}
+}
+
 func TestDeterministic(t *testing.T) {
 	a := generate(t)
 	b := generate(t)

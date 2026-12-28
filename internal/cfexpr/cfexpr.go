@@ -154,7 +154,8 @@ func TransformScope(expr string) (host, match string, ok bool) {
 // by a literal value maps 1:1; a path/query built from an expression at runtime
 // does not, so it returns ok=false → MANUAL. A path-only rewrite keeps the query
 // (Caddy preserves an unspecified query), a query-only rewrite keeps the path via
-// the {http.request.uri.path} placeholder, and both may be set together.
+// the {http.request.uri.path} placeholder, and both may be set together. A
+// literal that Caddy would not read literally returns ok=false too.
 func RewriteTarget(uri map[string]any) (string, bool) {
 	path, pStatic, pDyn := uriPart(uri["path"])
 	query, qStatic, qDyn := uriPart(uri["query"])
@@ -162,6 +163,13 @@ func RewriteTarget(uri map[string]any) (string, bool) {
 		return "", false
 	}
 	if !pStatic && !qStatic {
+		return "", false
+	}
+	// The target is one bare Caddyfile token: a brace would be read as a
+	// placeholder (measured: {env.NAME} is replaced by that environment
+	// variable), whitespace splits the token, a quote or backslash changes it.
+	// None is valid unencoded in a URL path or query.
+	if strings.ContainsAny(path+query, "{}\"'\\ \t") {
 		return "", false
 	}
 	to := path
