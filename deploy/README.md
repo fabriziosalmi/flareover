@@ -46,7 +46,7 @@ docker compose up -d --build
 #    defines PDNS_API_KEY / CERTMATE_TOKEN):
 set -a; . ./.env; set +a
 flareover provision --snapshot snap.json --decisions decisions.lock \
-  --pdns-url http://localhost:8081 \
+  --pdns-url http://localhost:8081 --nameservers ns1.example.eu,ns2.example.eu \
   --certmate-url http://localhost:8000
 
 # object storage, if any: export what garage-init.sh printed, then

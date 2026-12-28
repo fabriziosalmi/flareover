@@ -10,7 +10,7 @@
 #   3. docker compose up -d --build
 #   4. set -a; . ./.env; set +a          # secrets come from the environment, never argv
 #      flareover provision --snapshot snap.json --decisions decisions.lock \
-#        --pdns-url http://localhost:8081 \
+#        --pdns-url http://localhost:8081 --nameservers ns1.example.eu,ns2.example.eu \
 #        --certmate-url http://localhost:8000
 #
 # ARTIFACTS defaults to ./out (the prepare --out dir). Override it in .env.
