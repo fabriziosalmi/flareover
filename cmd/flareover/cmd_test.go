@@ -699,3 +699,12 @@ func TestAnswersOutsideTheOptionsAreRefused(t *testing.T) {
 		}
 	}
 }
+
+// doctor checks the CA provision will use, so an unknown --ca is refused the
+// way provision refuses it.
+func TestDoctorRefusesAnUnknownCA(t *testing.T) {
+	silence(t)
+	if rc := cmdDoctor([]string{"--certmate-url", "http://127.0.0.1:1", "--ca", "zerossl"}); rc != exitUsage {
+		t.Errorf("doctor --ca zerossl: exit %d, want %d", rc, exitUsage)
+	}
+}

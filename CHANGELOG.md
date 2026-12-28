@@ -30,6 +30,29 @@ existing flag without a deprecation first.
   or remove the directive. `prepare` now exits 10 for any zone with proxied
   hosts, because that MANUAL item is always there.
 
+### Fixed: doctor says GO only when provision would get what it needs
+
+Measured against CertMate v2.61.1 and secure-proxy-manager v3.45.4:
+
+- **A wrong `CERTMATE_TOKEN` gave GO.** CertMate refused it with a 401 and
+  doctor reported "healthy (token not supplied)". A rejected or missing token
+  is now a FAIL.
+- **The DNS-provider check could never pass.** It read the credentials from
+  `/api/settings`, which returns every one of them as null, configured or not:
+  with PowerDNS configured, doctor still warned "no DNS provider". It now asks
+  `/api/dns/<provider>/accounts` for the provider provision will use
+  (`--certmate-dns`, default `powerdns`, and `--certmate-account`), and a
+  provider with no configured account is a FAIL.
+- **The CA was never checked.** CertMate refuses to issue without a contact
+  email (HTTP 400, "Email not configured"), and Actalis needs EAB credentials.
+  doctor now checks both for the CA provision will use (`--ca`).
+- **secure-proxy-manager reported "not ready" through its web UI**, because
+  `/readyz` exists only on the backend and the UI answers it with the
+  dashboard's HTML. doctor now asks `/api/ready`, which both answer, and needs
+  `{"status":"ready"}`. With `SPM_TOKEN` set it also checks the token's scope:
+  a read token makes `setup-egress.sh` stop on a 403 (measured), so it is a
+  FAIL.
+
 ### Fixed: an answered ASK no longer holds up the exit code, and every answer is checked
 
 - **`prepare` and `storage` exited 11 with every question answered**, and

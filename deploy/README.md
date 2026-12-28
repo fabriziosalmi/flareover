@@ -207,7 +207,9 @@ its proxy does not start without the rest. The compose used to declare a single
    Its web service publishes `80`, `443` and `8443` by default; on this host
    Caddy already holds `80`/`443`, so run it on another host or change those
    published ports.
-2. Create an API token in its UI (Settings, Admin and backup, API tokens).
+2. Create an API token with **write** scope in its UI (Settings, Admin and backup,
+   API tokens): the script changes settings, and a read token is refused with a 403.
+   `flareover doctor --spm-url <url>` with `SPM_TOKEN` set checks the scope first.
 3. Apply the policy flareover generated. The script calls the API with `curl`
    and verifies TLS, so `SPM_URL` must present a certificate this host trusts:
 
