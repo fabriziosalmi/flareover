@@ -136,9 +136,12 @@ Read-only pre-flight: is every target reachable, authorized, and configured? GO/
 | Flag | Effect |
 |------|--------|
 | `--pdns-url <url>` | Probe the PowerDNS API + auth (`PDNS_API_KEY` env) |
-| `--certmate-url <url>` | Probe CertMate health + DNS-provider config (`CERTMATE_TOKEN` env) |
+| `--certmate-url <url>` | Probe CertMate: health, the `CERTMATE_TOKEN` (env) is accepted, the DNS provider has a configured account, the CA has a contact email (and EAB for Actalis) |
+| `--certmate-dns <provider>` | The DNS provider `provision --certmate-dns` will use (default `powerdns`) |
+| `--certmate-account <id>` | The account `provision --certmate-account` will use (default: any configured one) |
+| `--ca <ca>` | The CA `provision --ca` will use (default `letsencrypt`) |
 | `--minio-endpoint <url>` | Probe object storage (S3) reachability, for any S3 endpoint |
-| `--spm-url <url>` | Probe secure-proxy-manager readiness |
+| `--spm-url <url>` | Probe secure-proxy-manager `/api/ready` (web UI or API URL), and with `SPM_TOKEN` (env) that the token has the write scope `setup-egress.sh` needs |
 | `--check-caddy` | Check the local Caddy build (caddy-waf + souin present) |
 
 ### `guard --url <url> …`

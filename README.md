@@ -144,7 +144,7 @@ flareover prepare zone.snapshot.json \
 
 # Secrets are read from the environment only, never passed on argv (so they
 # can't leak via ps / /proc / shell history):
-export PDNS_API_KEY=… CERTMATE_TOKEN=…
+export PDNS_API_KEY=… CERTMATE_TOKEN=… SPM_TOKEN=…
 
 # 2b. Prove the artifacts parse, and pre-flight the target before touching it
 flareover prepare zone.snapshot.json --edge-ip 203.0.113.10 --out ./out --validate

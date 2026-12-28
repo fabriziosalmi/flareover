@@ -1713,6 +1713,16 @@ func cmdDoctor(args []string) int {
 			o.MinIOEndpoint = args[i]
 		case "--spm-url":
 			o.SPMURL = args[i]
+		case "--certmate-dns":
+			o.CertMateDNS = args[i]
+		case "--certmate-account":
+			o.CertMateAccount = args[i]
+		case "--ca":
+			o.CA = strings.ToLower(strings.TrimSpace(args[i]))
+			if err := checkCA("doctor", o.CA); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return exitUsage
+			}
 		default:
 			fmt.Fprintf(os.Stderr, "flareover doctor: unknown flag %q\n", a)
 			return 2
@@ -1721,12 +1731,14 @@ func cmdDoctor(args []string) int {
 	// Secrets come from the environment only, never argv.
 	o.PDNSKey = os.Getenv("PDNS_API_KEY")
 	o.CertMateToken = os.Getenv("CERTMATE_TOKEN")
+	o.SPMToken = os.Getenv("SPM_TOKEN")
 
 	// doctor is the pre-flight: it probes these URLs before provisioning does,
 	// so it is the right place to say that a credential is about to cross the
 	// network in cleartext.
 	warnPlaintextTarget("doctor", "--pdns-url", o.PDNSURL)
 	warnPlaintextTarget("doctor", "--certmate-url", o.CertMateURL)
+	warnPlaintextTarget("doctor", "--spm-url", o.SPMURL)
 
 	checks := doctor.Run(rootCtx, o)
 	fmt.Print(render.Doctor(checks, render.Enabled(os.Stdout)))
