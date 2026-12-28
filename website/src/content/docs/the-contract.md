@@ -54,6 +54,7 @@ flareover optimizes to make that number **zero**, even at the cost of coverage. 
 ## What this looks like in practice
 
 - A DNS `MX`/`TXT` record that isn't proxied → **AUTO**, copied verbatim.
+- A grey-clouded `CNAME` at the zone apex → **MANUAL**: Cloudflare flattens it, and a real CNAME there would take over the apex `MX`, `TXT` and `NS` answers, so it is left out of the zone.
 - A proxied (orange-cloud) `A` record → the true origin is hidden behind the edge, so flareover **ASK**s you for the real backend, then repoints it.
 - `Always Use HTTPS` → **AUTO** (a Caddy redirect).
 - A single-field firewall rule like `http.user_agent eq "badbot"` → **AUTO** (a caddy-waf rule).

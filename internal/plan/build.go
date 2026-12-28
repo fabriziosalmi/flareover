@@ -202,6 +202,9 @@ func buildDNS(s cf.Snapshot, opts Options) ir.DNSZone {
 			})
 			continue
 		}
+		if rec.FlattenedApexCNAME(s.Zone.Name) {
+			continue // classify reports it MANUAL
+		}
 		// Everything else copies verbatim.
 		z.Records = append(z.Records, ir.DNSRecord{
 			Type: rec.Type, Name: rec.Name, Content: rec.Content,

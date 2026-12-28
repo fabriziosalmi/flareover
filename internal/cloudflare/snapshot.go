@@ -181,6 +181,17 @@ type DNSRecord struct {
 	Comment  string `json:"comment,omitempty"`
 }
 
+// FlattenedApexCNAME reports a grey-clouded CNAME at the zone apex. Cloudflare
+// serves it by flattening it into the target's addresses, beside the apex SOA,
+// NS, MX and TXT. Standard DNS forbids a CNAME next to other data: copied
+// into PowerDNS 4.9 it answered CNAME to the apex MX, TXT and NS queries
+// (zone file), or the API refused the zone (422 "Conflicts with another
+// RRset"). It has no faithful copy, so it is reported and left out.
+func (r DNSRecord) FlattenedApexCNAME(zone string) bool {
+	norm := func(n string) string { return strings.ToLower(strings.TrimSuffix(n, ".")) }
+	return !r.Proxied && strings.EqualFold(r.Type, "CNAME") && norm(r.Name) == norm(zone)
+}
+
 // ProxiedHTTPHosts returns the set of hostnames served by a proxied,
 // HTTP-frontable record (A/AAAA/CNAME). These are exactly the hosts that become
 // a Caddy site, so both the classifier and the plan builder use it to decide
