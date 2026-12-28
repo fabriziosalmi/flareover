@@ -61,7 +61,8 @@ in, one service out.
    them by honest sovereignty tier (EU-owned vs a hyperscaler's EU region under US jurisdiction).
    Add `--edge-provider <key>` to step 1 and flareover emits a ready-to-paste **cloud-init** per edge
    (`edge/cloud-init[-<name>].yaml`) that installs the Caddy build, writes the generated Caddyfile +
-   `wg0.conf`, opens a fail-closed firewall, and starts everything. Name each edge after its provider
+   `wg0.conf` and the caddy-waf files, opens a fail-closed firewall, brings the mesh up, and starts
+   Caddy once the certificates and GeoIP databases are copied in (see [Deploy](/docs/deploy/)). Name each edge after its provider
    (`--mesh-edge hetzner=…`) and every node is stamped with its own tier:
 
    ```bash

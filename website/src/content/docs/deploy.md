@@ -108,6 +108,8 @@ flareover prepare snap.json --decisions decisions.lock \
 #   → ./out/edge/cloud-init.yaml   (installs Caddy + WireGuard, writes the config)
 ```
 
+The cloud-init writes the Caddyfile, the caddy-waf `rules.json` and `ip_blacklist.txt` under `/etc/caddy/waf`, and `wg0.conf`. Two inputs cannot travel in user-data: the certificates (CertMate issues them; `provision --cert-out <dir>` downloads them in the `/etc/caddy/certs/<name>/` layout the Caddyfile reads) and the MaxMind GeoIP databases under `/etc/caddy/geoip` when the Caddyfile blocks by country or ASN. Until both are in place the last boot step does not start Caddy: it prints what is missing and fails, so `cloud-init status` reports an error. Copy them in, then run `caddy start --config /etc/caddy/Caddyfile --adapter caddyfile`. Caddy started this way does not come back after a reboot.
+
 > The cloud-init carries the mesh WireGuard **private key**, so treat `./out/` as a secret.
 
 ### Terraform (Hetzner)
