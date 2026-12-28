@@ -550,6 +550,15 @@ each response against the Cloudflare semantics the case states. Clients send
 from MaxMind test-data addresses, so country and ASN blocks are exercised. It
 runs in CI on every change to the generator.
 
+### Dependencies
+
+- Docs site: svgo, which Astro uses, resolves css-select 7.0.0 and css-what
+  8.1.0, and through them domutils 4.1.2, instead of css-select 6, css-what 7
+  and domutils 3. No Astro release moves svgo off them yet (Astro 7.5.3 still
+  takes svgo ^4.1.0, which asks for css-select ^6). This clears the npm audit
+  that failed every docs deploy: six domutils advisories (two high) and three
+  css-what advisories. The built site is byte-for-byte the same.
+
 ## v0.5.1 — 2026-10-31
 
 ### Security
