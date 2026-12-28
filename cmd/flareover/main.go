@@ -1570,7 +1570,7 @@ func cmdPrepare(args []string) int {
 	}
 	arts = append(arts, target.Artifact{
 		Path:    "MIGRATION.md",
-		Content: runbook.Generate(rep, built, paths),
+		Content: runbook.Generate(rep, built, paths, decisions),
 		Mode:    0o644,
 		Note:    "runbook + manual/ask items + cutover steps",
 	})
@@ -1595,7 +1595,7 @@ func verdictExit(rep report.Report, decisions map[string]string, phase string) i
 		printManual(rep, phase)
 		return exitManual
 	}
-	open := unanswered(rep, decisions)
+	open := rep.Unanswered(decisions)
 	if len(open) == 0 {
 		return 0
 	}
@@ -1608,20 +1608,6 @@ func verdictExit(rep report.Report, decisions map[string]string, phase string) i
 		fmt.Fprintf(os.Stderr, "  ? %-14s %s\n     %s (default %q)\n", f.Kind, f.Name, id, def)
 	}
 	return exitAsk
-}
-
-// unanswered returns the ASK findings that --decisions does not settle.
-func unanswered(rep report.Report, decisions map[string]string) []report.Finding {
-	var open []report.Finding
-	for _, f := range rep.Sorted() {
-		if f.Verdict != report.Ask {
-			continue
-		}
-		if f.Question == nil || strings.TrimSpace(decisions[f.Question.ID]) == "" {
-			open = append(open, f)
-		}
-	}
-	return open
 }
 
 // printManual lists the MANUAL findings on stderr so the operator sees what the
