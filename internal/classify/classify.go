@@ -15,6 +15,7 @@ import (
 
 	"github.com/fabriziosalmi/flareover/internal/cfexpr"
 	cf "github.com/fabriziosalmi/flareover/internal/cloudflare"
+	"github.com/fabriziosalmi/flareover/internal/plan"
 	"github.com/fabriziosalmi/flareover/internal/report"
 )
 
@@ -29,6 +30,7 @@ func Classify(s cf.Snapshot) report.Report {
 	classifyGlobalSettings(s, add)
 	classifyPageRules(s, add)
 	classifyRulesets(s, add)
+	classifyRateLimits(s, add)
 	classifyManagedRules(s, add)
 	classifyIPAccessRules(s, add)
 	classifyUARules(s, add)
@@ -313,7 +315,8 @@ func classifyRulesets(s cf.Snapshot, add func(report.Finding)) {
 			case "http_request_firewall_custom":
 				classifyCustomWAFRule(rule, name, add)
 			case "http_ratelimit":
-				classifyRateLimit(rule, name, add)
+				// Decided zone-wide (caddy-waf has one rate_limit block): see
+				// classifyRateLimits, called once from Classify.
 			case "http_request_transform", "http_request_late_transform", "http_response_headers_transform":
 				classifyTransform(rule, name, proxied, add)
 			case "http_request_dynamic_redirect":
@@ -338,8 +341,16 @@ func classifyCustomWAFRule(rule cf.Rule, name string, add func(report.Finding)) 
 		// AUTO only for shapes the plan actually emits (SimpleWAFMatch is the
 		// shared predicate), otherwise the coverage report would claim a mapping
 		// the generator drops, a false positive.
-		if m, ok := cfexpr.SimpleWAFMatch(rule.Expression); ok {
-			add(auto("waf-custom", name, "caddy-waf", wafAutoRationale(m)))
+		if m, ok := cfexpr.SimpleWAFMatch(rule.Expression); ok && wafEmittable(m) {
+			switch m.Kind {
+			case "country", "asn":
+				add(partial("waf-custom", name, "caddy-waf", wafAutoRationale(m)))
+			default:
+				add(auto("waf-custom", name, "caddy-waf", wafAutoRationale(m)))
+			}
+		} else if ok {
+			add(manual("waf-custom", name, fmt.Sprintf(
+				"Custom firewall rule matches field %q with %q: caddy-waf has no target holding exactly that value, or the literal carries an escape: reproduce it by hand.", m.Field, m.Op)))
 		} else {
 			// The plan emits only SimpleWAFMatch shapes, so a compound/non-standard
 			// expression has no faithful mapping, and no answer could change that.
@@ -354,7 +365,7 @@ func classifyCustomWAFRule(rule cf.Rule, name string, add func(report.Finding)) 
 		// the ASK only for a SimpleWAFMatch expression (the plan honors it); a
 		// compound match can't be reproduced even as a block, so it is MANUAL,
 		// never an ASK the generator would then ignore.
-		if _, ok := cfexpr.SimpleWAFMatch(rule.Expression); ok {
+		if m, ok := cfexpr.SimpleWAFMatch(rule.Expression); ok && wafEmittable(m) {
 			add(report.Finding{
 				Kind: "waf-custom", Name: name, Verdict: report.Ask, Target: "caddy-waf",
 				Rationale: "Cloudflare challenge (CAPTCHA/JS) has no caddy-waf equivalent; caddy-waf can block or log, not challenge.",
@@ -371,34 +382,75 @@ func classifyCustomWAFRule(rule cf.Rule, name string, add func(report.Finding)) 
 	}
 }
 
+// wafEmittable reports whether the plan builder emits a SimpleWAFMatch: country
+// and ASN matches always, a field match only when cfexpr.WAFFieldRule maps it
+// (the same predicate buildWAF uses, so classify and generate agree).
+func wafEmittable(m cfexpr.WAFMatch) bool {
+	if m.Kind != "field" {
+		return true
+	}
+	_, _, ok := cfexpr.WAFFieldRule(m)
+	return ok
+}
+
+// The geolocation caveat of every country and ASN block, stated once.
+const (
+	geoCountryNote = "Country block → caddy-waf block_countries, looked up in the MaxMind GeoLite2 Country database the edge must provide (without it caddy-waf answers 403 to every request). Cloudflare uses its own geolocation, so an address near a border can resolve to a different country."
+	geoASNNote     = "ASN block → caddy-waf block_asns, looked up in the MaxMind GeoLite2 ASN database the edge must provide (without it caddy-waf answers 403 to every request). Cloudflare uses its own routing data, so a recently moved prefix can resolve to a different ASN."
+)
+
 // wafAutoRationale explains what a faithfully-mappable firewall rule becomes.
 func wafAutoRationale(m cfexpr.WAFMatch) string {
 	switch m.Kind {
 	case "country":
-		return "Country block (ip.geoip.country) → caddy-waf block_countries."
+		return geoCountryNote
 	case "asn":
-		return "ASN block (ip.geoip.asnum) → caddy-waf block_asns."
+		return geoASNNote
 	default:
-		return "Single-field match → caddy-waf JSON rule (pattern + targets + action)."
+		target, _, _ := cfexpr.WAFFieldRule(m)
+		return fmt.Sprintf("%s %s → caddy-waf rule on %s, case-sensitive, %s.", m.Field, m.Op, target, opMeaning(m.Op))
 	}
 }
 
-func classifyRateLimit(rule cf.Rule, name string, add func(report.Finding)) {
-	rl := rule.RateLimit
-	if rl == nil {
-		add(manual("ratelimit", name, "Rate-limit rule missing characteristics; cannot map."))
-		return
+func opMeaning(op string) string {
+	if strings.EqualFold(op, "eq") {
+		return "matching the whole value"
 	}
-	if cfexpr.IsPerIPRateLimit(rl.Characteristics) {
-		add(auto("ratelimit", name, "caddy-waf",
-			fmt.Sprintf("Per-IP rate limit (%d req / %ds) → caddy-waf rate_limit.", rl.RequestsPerPeriod, rl.Period)))
-		return
+	return "matching a substring"
+}
+
+// classifyRateLimits reports every enabled rate-limiting rule with the verdict
+// cfexpr.RateLimits gives it, over the same rule list the plan builder emits
+// from (plan.RateLimitRules), so what is AUTO here is exactly what is emitted.
+func classifyRateLimits(s cf.Snapshot, add func(report.Finding)) {
+	rules := plan.RateLimitRules(s)
+	_, verdicts := cfexpr.RateLimits(rules)
+	i := 0
+	for _, rs := range s.Rulesets {
+		if rs.Phase != "http_ratelimit" {
+			continue
+		}
+		for _, rule := range rs.Rules {
+			if !rule.Enabled {
+				continue
+			}
+			name := ruleName(rule)
+			if rule.RateLimit == nil {
+				add(manual("ratelimit", name, "Rate-limit rule missing characteristics; cannot map."))
+				continue
+			}
+			v := verdicts[i]
+			i++
+			switch {
+			case v.Emitted && v.Partial:
+				add(partial("ratelimit", name, "caddy-waf", v.Why))
+			case v.Emitted:
+				add(auto("ratelimit", name, "caddy-waf", v.Why))
+			default:
+				add(manual("ratelimit", name, v.Why))
+			}
+		}
 	}
-	add(report.Finding{
-		Kind: "ratelimit", Name: name, Verdict: report.Ask, Target: "caddy-waf",
-		Rationale: fmt.Sprintf("Rate limit keyed on %s. caddy-waf keys on client IP; a non-IP key cannot be reproduced faithfully.", strings.Join(rl.Characteristics, "+")),
-		Question:  &report.Question{ID: "ratelimit-key:" + name, Prompt: "Fall back to a per-IP rate limit (losing the original key)?", Options: []string{"yes", "no"}, Default: "no"},
-	})
 }
 
 func classifyTransform(rule cf.Rule, name string, proxied map[string]bool, add func(report.Finding)) {
@@ -535,10 +587,14 @@ func classifyIPAccessRules(s cf.Snapshot, add func(report.Finding)) {
 		case "block":
 			switch r.Target {
 			case "country":
-				add(auto("ip-access", name, "caddy-waf", "Country block → caddy-waf block_countries."))
+				add(partial("ip-access", name, "caddy-waf", geoCountryNote))
 			case "asn":
-				add(auto("ip-access", name, "caddy-waf", "ASN block → caddy-waf block_asns."))
+				add(partial("ip-access", name, "caddy-waf", geoASNNote))
 			case "ip", "ip_range", "ip6":
+				if _, ok := cfexpr.IPToken(r.Value); !ok {
+					add(manual("ip-access", name, fmt.Sprintf("Block value %q is not an IP address or CIDR: not carried over.", r.Value)))
+					continue
+				}
 				add(auto("ip-access", name, "caddy-waf", "IP/CIDR block → caddy-waf ip_blacklist_file entry."))
 			default:
 				add(manual("ip-access", name, fmt.Sprintf("Block on target %q has no caddy-waf mapping.", r.Target)))
@@ -549,7 +605,11 @@ func classifyIPAccessRules(s cf.Snapshot, add func(report.Finding)) {
 			// ir.WAFPolicy or caddy-waf, so a country/ASN allowlist must not be AUTO.
 			switch r.Target {
 			case "ip", "ip_range", "ip6":
-				add(auto("ip-access", name, "caddy-waf", "IP/CIDR allowlist → caddy-waf ip_whitelist_file entry."))
+				if _, ok := cfexpr.IPToken(r.Value); !ok {
+					add(manual("ip-access", name, fmt.Sprintf("Allowlist value %q is not an IP address or CIDR: not carried over.", r.Value)))
+					continue
+				}
+				add(auto("ip-access", name, "caddy-waf", "IP/CIDR allowlist → the client skips the WAF entirely (a `not remote_ip` matcher), as a Cloudflare allow rule skips every security check."))
 			default:
 				add(manual("ip-access", name, fmt.Sprintf("Allowlist on target %q has no caddy-waf allow directive (only IP/CIDR allowlists map).", r.Target)))
 			}

@@ -197,12 +197,13 @@ documented API and `httptest`/`terraform validate`, **not yet exercised against 
 They are flagged as such and promoted to Tier A only after a real run (see
 [`docs/live-proof.md`](docs/live-proof.md)); nothing claims a live proof it hasn't earned.
 
-The free-tier WAF mainstays **are** mapped, AUTO, to caddy-waf: **country and ASN blocking**
-(`block_countries` / `block_asns`, L3 source scoped) and **rate limiting**: a per-IP limit →
-`rate_limit`; a rule keyed on something other than the client IP → one ASK. The one honest caveat on
-rate limits is *global* counting: Cloudflare enforces a threshold across its whole anycast edge, so
-several independent self-hosted edge nodes each count locally (the effective limit scales with the node
-count) unless they share a counter: a distributed-systems limit, noted rather than faked.
+The free-tier WAF mainstays are mapped to caddy-waf. **Country and ASN blocking**
+(`block_countries` / `block_asns`) is PARTIAL: it needs the MaxMind GeoLite2 databases on the edge,
+and MaxMind's geolocation is not Cloudflare's. **Rate limiting** maps a per-IP limit that is zone-wide
+or on an exact path to `rate_limit`. caddy-waf has one `rate_limit` block per edge, so rules with
+different thresholds, other scopes or other keys are MANUAL. Each edge node counts on its own, as each
+Cloudflare data center does ("Cloudflare does not support global rate limiting counters").
+`test/conformance/` checks these verdicts request by request against the pinned Caddy build.
 
 Deliberately **out of scope** because no faithful deterministic mapping exists: geographic traffic
 *steering* (sending users to different origins by region: a paid load-balancing feature, distinct from

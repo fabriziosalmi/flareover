@@ -1,11 +1,15 @@
 # The generated Caddyfile assumes a custom Caddy build with caddy-waf + souin:
 # the same build flareover's edge cloud-init produces. This bakes it into an image.
-FROM caddy:2-builder AS build
-RUN xcaddy build \
-    --with github.com/fabriziosalmi/caddy-waf \
-    --with github.com/darkweak/souin/plugins/caddy
+#
+# Every version here is pinned and must equal internal/target/caddy/build.go
+# (a test checks it): the edge that runs the config is the build the
+# conformance suite ran it against. Bump them together, on purpose.
+FROM caddy:2.11.9-builder@sha256:409a9e515de42fb07fda78ac23b0c37f75d6a039858c399cad3de5c1c97eeeeb AS build
+RUN xcaddy build v2.11.9 \
+    --with github.com/fabriziosalmi/caddy-waf@v0.4.19 \
+    --with github.com/darkweak/souin/plugins/caddy@v1.7.10
 
-FROM caddy:2
+FROM caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
 COPY --from=build /usr/bin/caddy /usr/bin/caddy
 # The WAF rules, cert dir, and Caddyfile are bind-mounted from the prepare --out
 # artifacts by docker-compose; nothing to copy here.

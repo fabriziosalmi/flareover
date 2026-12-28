@@ -153,7 +153,7 @@ func TestGeneratedArtifactsForIPLists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var haveBlack, haveWhite bool
+	var haveBlack bool
 	for _, a := range arts {
 		switch a.Path {
 		case "caddy-waf/ip_blacklist.txt":
@@ -162,11 +162,14 @@ func TestGeneratedArtifactsForIPLists(t *testing.T) {
 				t.Error("ip_blacklist.txt missing the blocked IP")
 			}
 		case "caddy-waf/ip_whitelist.txt":
-			haveWhite = true
+			// caddy-waf has no ip_whitelist_file directive, and its whitelist
+			// would not exempt the peer from the rules anyway: allow entries
+			// live in the Caddyfile as a `not remote_ip` matcher instead.
+			t.Error("ip_whitelist.txt generated: allow entries belong in the WAF matcher")
 		}
 	}
-	if !haveBlack || !haveWhite {
-		t.Errorf("missing IP list artifacts (black=%v white=%v)", haveBlack, haveWhite)
+	if !haveBlack {
+		t.Error("missing ip_blacklist.txt")
 	}
 
 	cad, err := caddy.Generator{}.Generate(p)
@@ -174,7 +177,7 @@ func TestGeneratedArtifactsForIPLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := string(cad[0].Content)
-	for _, want := range []string{"ip_blacklist_file", "ip_whitelist_file", "block_countries", "block_asns"} {
+	for _, want := range []string{"ip_blacklist_file", "@waf_scope not remote_ip", "block_countries", "block_asns"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Caddyfile WAF snippet missing %q", want)
 		}

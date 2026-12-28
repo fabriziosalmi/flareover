@@ -6,6 +6,8 @@ package provider
 import (
 	"fmt"
 	"strings"
+
+	"github.com/fabriziosalmi/flareover/internal/target/caddy"
 )
 
 // EdgeCloudInit renders a provider-agnostic cloud-init that brings up a flareover
@@ -58,9 +60,7 @@ func EdgeCloudInit(p Provider, caddyfile, wgConf []byte) []byte {
 	b.WriteString("  - systemctl enable --now wg-quick@wg0\n")
 	b.WriteString("  # Build the custom Caddy the generated Caddyfile assumes (caddy-waf + souin).\n")
 	b.WriteString("  # First boot takes a few minutes; swap in a prebuilt binary to skip this.\n")
-	b.WriteString("  - curl -fsSL https://go.dev/dl/go1.23.4.linux-amd64.tar.gz | tar -C /usr/local -xz\n")
-	b.WriteString("  - /usr/local/go/bin/go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest\n")
-	b.WriteString("  - /root/go/bin/xcaddy build --with github.com/fabriziosalmi/caddy-waf --with github.com/darkweak/souin/caddy --output /usr/local/bin/caddy\n")
+	b.WriteString(indent([]byte(caddyBuildScript()), 2))
 	b.WriteString("  - useradd --system --home /var/lib/caddy --create-home --shell /usr/sbin/nologin caddy || true\n")
 	b.WriteString("  - /usr/local/bin/caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile\n")
 	b.WriteString("  - /usr/local/bin/caddy start --config /etc/caddy/Caddyfile --adapter caddyfile\n")
@@ -80,4 +80,26 @@ func indent(b []byte, n int) string {
 		}
 	}
 	return strings.Join(lines, "\n") + "\n"
+}
+
+// caddyBuildScript is the runcmd entry that builds the pinned Caddy: the Go
+// toolchain for the machine's architecture, checked against go.dev's sha256,
+// then xcaddy and the modules at the versions in caddy/build.go. It stops at
+// the first failure, so a broken build never reaches `caddy start`.
+func caddyBuildScript() string {
+	return fmt.Sprintf(`- |
+  set -eu
+  export HOME=/root GOTOOLCHAIN=local PATH=/usr/local/go/bin:$PATH
+  arch=$(dpkg --print-architecture)
+  case "$arch" in
+    amd64) sum=%s ;;
+    arm64) sum=%s ;;
+    *) echo "flareover: no pinned Go toolchain for $arch" >&2; exit 1 ;;
+  esac
+  curl -fsSL -o /tmp/go.tgz "https://go.dev/dl/go%s.linux-$arch.tar.gz"
+  echo "$sum  /tmp/go.tgz" | sha256sum -c -
+  tar -C /usr/local -xzf /tmp/go.tgz
+  GOBIN=/usr/local/bin go install github.com/caddyserver/xcaddy/cmd/xcaddy@%s
+  xcaddy build %s --output /usr/local/bin/caddy
+`, caddy.GoSHA256Amd64, caddy.GoSHA256Arm64, caddy.GoVersion, caddy.XcaddyVersion, caddy.XcaddyBuildArgs())
 }

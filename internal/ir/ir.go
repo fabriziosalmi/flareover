@@ -165,11 +165,14 @@ type WAFRule struct {
 	Sample string `json:"sample,omitempty"`
 }
 
-// RateLimit is a translated rate-limit rule.
+// RateLimit is the zone's single caddy-waf rate_limit block (caddy-waf accepts
+// one per edge). All limits every path; otherwise Paths holds one anchored
+// regex per exact path, each counted per client IP and path.
 type RateLimit struct {
-	Requests int    `json:"requests"`
-	Window   int    `json:"window"` // seconds
-	Path     string `json:"path,omitempty"`
+	Requests int      `json:"requests"`
+	Window   int      `json:"window"` // seconds
+	All      bool     `json:"all,omitempty"`
+	Paths    []string `json:"paths,omitempty"`
 }
 
 // Blocklist wires an external feed (e.g. the blacklists repo) into the WAF.

@@ -2,7 +2,7 @@
   {
     "id": "block-bad-ua",
     "phase": 1,
-    "pattern": "(?i)badbot",
+    "pattern": "^badbot$",
     "targets": [
       "HEADERS:User-Agent"
     ],

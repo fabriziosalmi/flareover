@@ -4,6 +4,7 @@
 package caddy
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -27,7 +28,7 @@ func samplePlan() ir.Plan {
 		WAF: ir.WAFPolicy{
 			ManagedOWASP: true,
 			CustomRules:  []ir.WAFRule{{Description: "block bad UA", Pattern: "(?i)badbot", Targets: []string{"HEADERS:User-Agent"}, Action: "block", Score: 10}},
-			RateLimits:   []ir.RateLimit{{Requests: 20, Window: 60, Path: "/login"}},
+			RateLimits:   []ir.RateLimit{{Requests: 20, Window: 60, Paths: []string{"^/login$"}}},
 		},
 	}
 }
@@ -184,5 +185,70 @@ func TestScopedProxyEmission(t *testing.T) {
 	}
 	if !strings.Contains(out, "@p0 path /api*") {
 		t.Error("named path matcher missing")
+	}
+}
+
+// TestWAFDirectivesCaddyWAFAccepts pins the caddy-waf directive shapes measured
+// against caddy-waf v0.4.19: block_asns and block_countries take the GeoLite2
+// database path as their first argument (a bare ASN there is read as a path and
+// the filter answers 403 to every request), there is no ip_whitelist_file
+// directive (Caddy refuses to start on it), and an allowlisted peer must skip the
+// whole WAF, as a Cloudflare allow rule skips every security check.
+func TestWAFDirectivesCaddyWAFAccepts(t *testing.T) {
+	p := ir.Plan{
+		Zone:  "example.com",
+		Sites: []ir.Site{{Host: "example.com", Origin: ir.Origin{Upstreams: []string{"10.0.0.1:80"}, Scheme: "http"}}},
+		WAF: ir.WAFPolicy{
+			BlockASNs:      []int{64512},
+			BlockCountries: []string{"CN"},
+			AllowIPs:       []string{"203.0.113.5", "2001:db8::/32"},
+			RateLimits:     []ir.RateLimit{{Requests: 5, Window: 10, All: true}},
+		},
+	}
+	arts, err := Generator{}.Generate(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := string(arts[0].Content)
+	for _, w := range []string{
+		"block_asns " + GeoASNDB + " 64512",
+		"block_countries " + GeoCountryDB + " CN",
+		"@waf_scope not remote_ip 203.0.113.5 2001:db8::/32",
+		"waf @waf_scope {",
+		"match_all_paths true",
+	} {
+		if !strings.Contains(out, w) {
+			t.Errorf("Caddyfile missing %q\n---\n%s", w, out)
+		}
+	}
+	for _, bad := range []string{"ip_whitelist_file", "whitelist_file", "block_asns 64512", "GeoLite2-Country.mmdb CN"} {
+		if strings.Contains(out, " "+bad) || strings.Contains(out, "\t"+bad) {
+			t.Errorf("Caddyfile carries %q, which caddy-waf rejects or misreads\n---\n%s", bad, out)
+		}
+	}
+	if !strings.Contains(arts[0].Note, GeoCountryDB) || !strings.Contains(arts[0].Note, GeoASNDB) {
+		t.Errorf("prepare note does not name the GeoLite2 databases the edge needs: %q", arts[0].Note)
+	}
+}
+
+// TestDockerfileMatchesPinnedBuild keeps deploy/Dockerfile.caddy on the exact
+// versions the generator and the cloud-init use: an unpinned or drifting image
+// would run the config against modules it was never tested with.
+func TestDockerfileMatchesPinnedBuild(t *testing.T) {
+	b, err := os.ReadFile("../../../deploy/Dockerfile.caddy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	df := string(b)
+	for _, w := range []string{
+		"caddy:" + strings.TrimPrefix(CaddyVersion, "v") + "-builder@sha256:",
+		"xcaddy build " + CaddyVersion,
+		CaddyWAFModule + "@" + CaddyWAFVersion,
+		SouinModule + "@" + SouinVersion,
+		"FROM caddy:" + strings.TrimPrefix(CaddyVersion, "v") + "@sha256:",
+	} {
+		if !strings.Contains(df, w) {
+			t.Errorf("deploy/Dockerfile.caddy does not carry %q", w)
+		}
 	}
 }
