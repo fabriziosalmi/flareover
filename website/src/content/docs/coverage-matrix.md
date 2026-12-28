@@ -13,8 +13,6 @@ Every element gets exactly one verdict. **AUTO** = a proven equivalent is genera
 
 | Feature | Target | What flareover does |
 |---|---|---|
-| `cache` | `caddy` | PARTIAL: Cache rule → Caddy cache handler; behavior is approximate, review before relying on it. |
-| `cache` | `caddy` | PARTIAL: Page Rule edge cache TTL → Caddy cache handler (souin); TTL parity is approximate. |
 | `dns` | `powerdns` | Unproxied record copied verbatim into the authoritative PowerDNS zone. |
 | `ip-access` | `caddy-waf` | IP/CIDR allowlist → the client skips the WAF entirely (a `not remote_ip` matcher), as a Cloudflare allow rule skips every security check. |
 | `ip-access` | `caddy-waf` | IP/CIDR block → caddy-waf ip_blacklist_file entry. |
@@ -57,6 +55,9 @@ Every element gets exactly one verdict. **AUTO** = a proven equivalent is genera
 
 | Feature | Why it can't be mapped faithfully |
 |---|---|
+| `cache` | Cache rule is not reproduced. The new edge caches nothing: flareover generates no cache, because a zone-wide cache stores HTML and can serve one user's logged-in page to another. If the origin needs one, add it by hand, scoped to static paths (the Caddy build carries the souin module). |
+| `cache` | Cloudflare caches proxied traffic at the edge (cache level: aggressive; by default static file extensions, never HTML). The new edge caches nothing: flareover generates no cache, because a zone-wide cache stores HTML and can serve one user's logged-in page to another. If the origin needs one, add it by hand, scoped to static paths (the Caddy build carries the souin module). |
+| `cache` | Page Rule cache settings (cache_level, edge_cache_ttl, browser_cache_ttl) are not reproduced. The new edge caches nothing: flareover generates no cache, because a zone-wide cache stores HTML and can serve one user's logged-in page to another. If the origin needs one, add it by hand, scoped to static paths (the Caddy build carries the souin module). |
 | `config-rule` | Config Rule (Caddy-mappable once a Config-Rule generator exists: automatic_https_rewrites; provider-only edge features with no supported equivalent yet: email_obfuscation). |
 | `email` | Cloudflare Email Routing (3 rules) requires standing up mail-forwarding infrastructure; not deterministically mappable. |
 | `scrape-shield` | Provider-only edge feature: no supported equivalent yet; it is not carried over. Replicate it at the origin/app if you need it. |
@@ -71,6 +72,6 @@ Every element gets exactly one verdict. **AUTO** = a proven equivalent is genera
 Two things have **no faithful deterministic mapping** and are excluded on purpose, surfaced honestly, never faked:
 
 - **Geographic traffic steering**: routing users to different origins by region (a paid load-balancing feature, distinct from country *blocking*, which **is** supported).
-- **Cache-hit-ratio parity**: a self-hosted edge cache behaves differently from a global anycast one.
+- **Edge caching**: flareover generates no cache. A zone-wide cache stores HTML and can serve one user's logged-in page to another, so every Cloudflare cache setting is MANUAL: add a cache by hand, scoped to static paths.
 
 On rate limiting: caddy-waf has one `rate_limit` block per edge, so only per-IP rules that share one threshold and are zone-wide or on an exact path map. Each edge node counts on its own, as each Cloudflare data center does: Cloudflare has no global rate-limiting counter either.

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Package caddy renders an ir.Plan into a Caddyfile for the default flareover
-// stack profile (Caddy + caddy-waf + souin cache). The output assumes a custom
-// Caddy build (xcaddy with the caddy-waf and souin modules) and certificates
-// delivered by CertMate to /etc/caddy/certs/<host>/. Generation is a pure
+// stack profile (Caddy + caddy-waf). The output assumes a custom Caddy build
+// (xcaddy with the caddy-waf and souin modules; souin is there for caching
+// configured by hand, flareover generates none) and certificates delivered by CertMate to /etc/caddy/certs/<host>/. Generation is a pure
 // function of the plan.
 package caddy
 
@@ -42,14 +42,12 @@ func (Generator) Name() string { return "caddy" }
 func (Generator) Generate(p ir.Plan) ([]target.Artifact, error) {
 	var b strings.Builder
 
-	// Global options: caddy-waf must run before reverse_proxy; enable a shared
-	// cache when any site caches.
+	// Global options: caddy-waf must run before reverse_proxy. No cache is
+	// generated: by default Cloudflare caches static file extensions and never
+	// HTML, while a zone-wide souin cache stores HTML, so it was measured serving a
+	// logged-in page to anonymous visitors. Caching is reported MANUAL.
 	b.WriteString("{\n")
 	b.WriteString("\torder waf first\n")
-	if anyCache(p) {
-		b.WriteString("\torder cache before rewrite\n")
-		b.WriteString("\tcache\n")
-	}
 	b.WriteString("}\n\n")
 
 	// A single WAF snippet imported by every site keeps the zone policy in one
@@ -125,15 +123,6 @@ func renderSite(s ir.Site, waf ir.WAFPolicy) string {
 	// WAF (zone-global snippet).
 	if wafActive(waf) {
 		b.WriteString("\timport waf\n")
-	}
-
-	// Cache.
-	if s.Cache != nil && s.Cache.Enabled {
-		if s.Cache.TTL > 0 {
-			fmt.Fprintf(&b, "\tcache {\n\t\tttl %ds\n\t}\n", s.Cache.TTL)
-		} else {
-			b.WriteString("\tcache\n")
-		}
 	}
 
 	// Redirects (before the proxy). Specific path matchers must precede the
@@ -276,15 +265,6 @@ func wafActive(w ir.WAFPolicy) bool {
 	return len(w.CustomRules) > 0 || len(w.RateLimits) > 0 || w.ManagedOWASP ||
 		len(w.BlockASNs) > 0 || len(w.BlockCountries) > 0 || len(w.Blocklists) > 0 ||
 		len(w.BlockIPs) > 0 || len(w.AllowIPs) > 0
-}
-
-func anyCache(p ir.Plan) bool {
-	for _, s := range p.Sites {
-		if s.Cache != nil && s.Cache.Enabled {
-			return true
-		}
-	}
-	return false
 }
 
 func headerDirective(op ir.HeaderOp, matcher string) string {

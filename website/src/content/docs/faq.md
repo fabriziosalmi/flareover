@@ -39,7 +39,7 @@ The classifier and the generator share one source of truth, and *parity tests* a
 DNS records, HSTS, minimum-TLS, HTTP/3, Always-Use-HTTPS redirects, header transforms and static URL rewrites, single-field firewall rules, country/ASN blocking, per-IP rate limits, IP and User-Agent blocking, origin rules, static page-rule redirects/caching, and object-storage buckets/versioning/lifecycle/CORS. Full list on the [Coverage Matrix](/docs/coverage-matrix/).
 
 ### What *doesn't* migrate?
-Anything with no faithful deterministic mapping: **Workers** and **Snippets** (they're code), compound firewall expressions, **geographic traffic steering**, ML bot-scoring, proprietary DDoS, Automatic HTTPS Rewrites, custom cipher lists, IAM/bucket policies, and cache-hit-ratio parity. These are surfaced as **MANUAL**: you handle them by hand, informed, rather than being surprised in production.
+Anything with no faithful deterministic mapping: **Workers** and **Snippets** (they're code), compound firewall expressions, **geographic traffic steering**, ML bot-scoring, proprietary DDoS, Automatic HTTPS Rewrites, custom cipher lists, IAM/bucket policies, and edge caching (flareover generates no cache). These are surfaced as **MANUAL**: you handle them by hand, informed, rather than being surprised in production.
 
 ### I rely on Cloudflare Workers. Can flareover convert them?
 No. A Worker is code, and there's no deterministic translation of arbitrary code. It's flagged MANUAL. You re-implement the logic at your origin or edge yourself.

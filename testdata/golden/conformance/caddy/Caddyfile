@@ -1,7 +1,5 @@
 {
 	order waf first
-	order cache before rewrite
-	cache
 }
 
 (waf) {
@@ -29,7 +27,6 @@
 	@r0 path /legacy*
 	rewrite @r0 /modern
 	import waf
-	cache
 	reverse_proxy https://10.0.0.10:8080 {
 		transport http {
 			tls_insecure_skip_verify
@@ -47,7 +44,6 @@ api.conformance.example {
 	@r0 path /legacy*
 	rewrite @r0 /modern
 	import waf
-	cache
 	reverse_proxy https://10.0.0.10:8081 {
 		transport http {
 			tls_insecure_skip_verify
@@ -65,7 +61,6 @@ blog.conformance.example {
 	@r0 path /legacy*
 	rewrite @r0 /modern
 	import waf
-	cache
 	reverse_proxy https://10.0.0.10:8082 {
 		transport http {
 			tls_insecure_skip_verify
@@ -83,7 +78,6 @@ conformance.example {
 	@r0 path /legacy*
 	rewrite @r0 /modern
 	import waf
-	cache
 	redir https://www.conformance.example{uri} 301
 	reverse_proxy https://10.0.0.10:8080 {
 		transport http {
@@ -102,7 +96,6 @@ shop.conformance.example {
 	@r0 path /legacy*
 	rewrite @r0 /modern
 	import waf
-	cache
 	reverse_proxy https://10.0.0.10:8083 {
 		transport http {
 			tls_insecure_skip_verify
@@ -120,7 +113,6 @@ www.conformance.example {
 	@r0 path /legacy*
 	rewrite @r0 /modern
 	import waf
-	cache
 	reverse_proxy https://10.0.0.10:8080 {
 		transport http {
 			tls_insecure_skip_verify

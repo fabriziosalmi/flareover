@@ -68,7 +68,7 @@ assess → prepare → present → execute → guard
 |---------|------|
 | Authoritative DNS | PowerDNS self-hosted, or managed via `--dns`: EU-owned **bunny.net** · **Scaleway** · **OVHcloud** · **Gandi** · **Leaseweb** · **Hetzner**, or **Route 53** · **Cloud DNS** · **Azure DNS** (AWS/Google/Microsoft: honestly tiered US-operator, *not* sovereign) |
 | Reverse proxy / CDN / TLS | Caddy (native ACME, HTTP/3) |
-| Edge cache | souin (Caddy module) |
+| Edge cache | none generated: caching is MANUAL (the Caddy build carries souin, for a cache you configure by hand) |
 | WAF | caddy-waf (OWASP/rate-limit/IP·ASN·country/blocklists) |
 | Certificates | CertMate: DNS-01, wildcard, Let's Encrypt or **Actalis** (EU CA) |
 | Object storage (R2/S3 →) | Garage self-hosted (default; `--dest minio` for an existing MinIO, archived upstream), or managed EU S3: **Scaleway** (`storage --dest scaleway`) / **OVHcloud** (`--dest ovh`) / **Contabo** (`--dest contabo`, EU region `eu2`) / **Aruba** (`--dest aruba`, IT, endpoint from your account): buckets + versioning (not on Garage) + lifecycle + CORS via the AWS CLI; rclone data copy |
@@ -207,7 +207,8 @@ Cloudflare data center does ("Cloudflare does not support global rate limiting c
 
 Deliberately **out of scope** because no faithful deterministic mapping exists: geographic traffic
 *steering* (sending users to different origins by region: a paid load-balancing feature, distinct from
-country blocking above) and cache-hit-ratio parity, surfaced honestly, never faked.
+country blocking above) and edge caching, surfaced honestly, never faked. flareover generates no cache:
+a zone-wide cache stores HTML, and in testing one served a logged-in page to anonymous visitors.
 
 See [`deploy/`](deploy/) for the one-command docker-compose landing zone, and
 [Hardened Proxmox landing zone](https://www.flareover.com/docs/hardened-deploy/) for the hardened bare-metal
