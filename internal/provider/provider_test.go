@@ -103,7 +103,7 @@ func TestEdgeCloudInitEmbedsArtifactsAndFlagsSovereignty(t *testing.T) {
 	wg := []byte("[Interface]\nPrivateKey = SECRET\nListenPort = 51820\n")
 
 	aws, _ := Lookup("aws-milano")
-	out := string(EdgeCloudInit(aws, caddy, wg))
+	out := string(EdgeCloudInit(aws, caddy, wg, nil))
 	if !strings.HasPrefix(out, "#cloud-config") {
 		t.Error("must be a valid cloud-config document")
 	}
@@ -124,7 +124,54 @@ func TestEdgeCloudInitEmbedsArtifactsAndFlagsSovereignty(t *testing.T) {
 
 	// A sovereign edge does NOT carry the non-sovereign warning.
 	hetz, _ := Lookup("hetzner")
-	if strings.Contains(string(EdgeCloudInit(hetz, caddy, wg)), "NOT sovereign") {
+	if strings.Contains(string(EdgeCloudInit(hetz, caddy, wg, nil)), "NOT sovereign") {
 		t.Error("a sovereign edge must not be flagged non-sovereign")
+	}
+}
+
+// Measured before: the cloud-init wrote only the Caddyfile and wg0.conf, so
+// on first boot `caddy validate` failed parsing the waf block (no
+// /etc/caddy/waf) and Caddy never started. It now writes the caddy-waf files
+// where the Caddyfile reads them, creates the folders, and starts Caddy only
+// once the GeoIP databases it names and the certificates are in place.
+func TestEdgeCloudInitWritesTheWAFFilesAndGatesTheStart(t *testing.T) {
+	geo := "example.com {\n\twaf {\n\t\tblock_countries /etc/caddy/geoip/GeoLite2-Country.mmdb CN\n\t}\n}\n"
+	wg := []byte("[Interface]\nPrivateKey = SECRET\n")
+	hetz, _ := Lookup("hetzner")
+	waf := map[string][]byte{"rules.json": []byte(`[{"id":"r1"}]`), "ip_blacklist.txt": []byte("192.0.2.9\n")}
+	out := string(EdgeCloudInit(hetz, []byte(geo), wg, waf))
+
+	for _, want := range []string{
+		"  - path: /etc/caddy/waf/ip_blacklist.txt\n    permissions: '0644'\n    content: |\n      192.0.2.9\n",
+		"  - path: /etc/caddy/waf/rules.json\n    permissions: '0644'\n    content: |\n      [{\"id\":\"r1\"}]\n",
+		"  - mkdir -p /etc/caddy/waf /etc/caddy/geoip\n",
+		"  - install -d -m 0700 /etc/caddy/certs\n",
+		"[ -s /etc/caddy/geoip/GeoLite2-Country.mmdb ] || missing=",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("cloud-init lacks %q:\n%s", want, out)
+		}
+	}
+	// Sorted, so a re-run is byte-identical.
+	if strings.Index(out, "waf/ip_blacklist.txt") > strings.Index(out, "waf/rules.json") {
+		t.Error("caddy-waf files are not written in sorted order")
+	}
+	if out != string(EdgeCloudInit(hetz, []byte(geo), wg, waf)) {
+		t.Error("two renders of the same input differ")
+	}
+	// Only the databases the Caddyfile names are required.
+	if strings.Contains(out, "GeoLite2-ASN.mmdb") {
+		t.Error("the ASN database is required although the Caddyfile does not name it")
+	}
+	// The GeoIP check and validate come before start, and each failure exits.
+	gate, validate, start := strings.Index(out, `if [ -n "$missing" ]`), strings.Index(out, "if ! /usr/local/bin/caddy validate"), strings.LastIndex(out, "/usr/local/bin/caddy start")
+	if gate < 0 || validate < 0 || start < 0 || !(gate < validate && validate < start) {
+		t.Fatalf("start is not gated: geoip %d, validate %d, start %d", gate, validate, start)
+	}
+	if strings.Count(out[gate:start], "exit 1") != 2 {
+		t.Error("a failed check must exit 1 so cloud-init reports the error")
+	}
+	if strings.Count(out, "/usr/local/bin/caddy start") != 1 {
+		t.Error("caddy start must appear once, after the checks")
 	}
 }

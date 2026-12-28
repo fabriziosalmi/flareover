@@ -72,6 +72,22 @@ lacked the provision, present, execute, storage, resolve and egress flags,
 and still offered the retired `--dns hetzner`. A test reads the parsers and
 fails on a flag the help does not list.
 
+### The edge cloud-init writes the WAF files and starts Caddy only when it can
+
+- The cloud-init wrote only the Caddyfile and `wg0.conf`. On first boot
+  `caddy validate` failed parsing the waf block, because `/etc/caddy/waf` did
+  not exist, and Caddy never started. It now writes the generated
+  `rules.json` and `ip_blacklist.txt` to `/etc/caddy/waf` and creates the
+  `certs` and `geoip` folders. The last step starts Caddy only when the GeoIP
+  databases the Caddyfile names are present (without them caddy-waf answers
+  403 to every request, which `caddy validate` does not catch) and
+  `caddy validate` passes, which needs the certificates. Otherwise it prints
+  what to copy in and fails, so `cloud-init status` reports an error.
+  Measured by applying the generated files and the last boot step in the
+  Caddy v2.11.9 + caddy-waf v0.4.19 image: before, exit 1 on the waf folder;
+  after, exit 1 naming the GeoIP databases, then the certificate; with both
+  in place Caddy starts and answers `308` to `https://www.example.com/`.
+
 ### `resolve` exits 11 while a question is still open
 
 - `resolve --defaults` exited 0 with the origins of the proxied hosts still

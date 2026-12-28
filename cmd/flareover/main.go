@@ -1743,9 +1743,13 @@ func writeArtifacts(outDir string, arts []target.Artifact) error {
 // otherwise it falls back to fallback (the --edge-provider default).
 func edgeCloudInits(arts []target.Artifact, fallback provider.Provider) ([]target.Artifact, error) {
 	var caddyfile []byte
+	waf := map[string][]byte{}
 	for _, a := range arts {
-		if strings.HasSuffix(a.Path, "Caddyfile") {
+		switch {
+		case strings.HasSuffix(a.Path, "Caddyfile"):
 			caddyfile = a.Content
+		case strings.HasPrefix(a.Path, "caddy-waf/"):
+			waf[strings.TrimPrefix(a.Path, "caddy-waf/")] = a.Content
 		}
 	}
 	if caddyfile == nil {
@@ -1770,7 +1774,7 @@ func edgeCloudInits(arts []target.Artifact, fallback provider.Provider) ([]targe
 		}
 		out = append(out, target.Artifact{
 			Path:    dst,
-			Content: provider.EdgeCloudInit(prov, caddyfile, a.Content),
+			Content: provider.EdgeCloudInit(prov, caddyfile, a.Content, waf),
 			Mode:    0o600,
 			Note:    fmt.Sprintf("cloud-init for edge %q on %s (%s): paste as instance user-data", name, prov.Name, prov.Exposure),
 		})
